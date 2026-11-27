@@ -35,7 +35,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check the OpenCode CLI the E2E spawns
-        run: node -e "const { spawnSync } = require('node:child_process'); const path = require('node:path'); const bin = path.join(path.dirname(require.resolve('@opencode/cli/package.json')), 'bin', 'opencode.exe'); const result = spawnSync(bin, ['--version'], { stdio: 'inherit' }); process.exit(result.status ?? 1)"
+        run: |
+          node -e "const { spawnSync } = require('node:child_process'); const path = require('node:path'); const bin = path.join(path.dirname(require.resolve('@opencode/cli/package.json')), 'bin', 'opencode.exe'); const result = spawnSync(bin, ['--version'], { stdio: 'inherit' }); process.exit(result.status ?? 1)"
       - name: Install the Chromium browser for the web E2E
         run: npx playwright install chromium
       - run: npm run test:e2e
