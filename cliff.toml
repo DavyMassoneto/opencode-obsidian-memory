@@ -55,5 +55,5 @@ features_always_bump_minor = true
 breaking_always_bump_major = false
 # Types that do not justify a new version on their own.
 no_increment_regex = "^(build|chore|ci|docs|refactor|style|test)$"
-# Version used while no tag is reachable: npm already has 0.0.1, published by hand.
-initial_tag = "v0.0.1"
+# Version used while no tag is reachable: the first release takes the version already in package.json.
+initial_tag = "v0.1.0"

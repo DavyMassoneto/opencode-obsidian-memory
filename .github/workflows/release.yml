@@ -34,7 +34,7 @@ jobs:
       - id: next
         run: |
           bumped="$(npx git-cliff --bumped-version)"
-          if [ "$bumped" = "v$(node -p "require('./package.json').version")" ]; then
+          if git rev-parse -q --verify "refs/tags/$bumped" > /dev/null; then
             echo "Nothing to release"
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
@@ -43,7 +43,9 @@ jobs:
           fi
       - if: steps.next.outputs.release == 'true'
         run: |
-          npm version "${{ steps.next.outputs.tag }}" --no-git-tag-version
+          if [ "v$(node -p "require('./package.json').version")" != "${{ steps.next.outputs.tag }}" ]; then
+            npm version "${{ steps.next.outputs.tag }}" --no-git-tag-version
+          fi
           npx git-cliff --tag "${{ steps.next.outputs.tag }}" --output CHANGELOG.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
