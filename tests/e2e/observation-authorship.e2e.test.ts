@@ -129,12 +129,15 @@ test("assistant-authored directions and mixed clauses do not become the user's r
   const drafting = await conversation.ask(`${REQUIREMENT} ${EXERCISE}`)
   const afterDrafting = await sessionMessages(started.client, conversation.sessionID)
   const handoffText = await readFile(join(started.directory, "handoff.txt"), "utf8")
+  const replyText = drafting.map((message) => messageText(message)).join("\n")
   const draftHeading = handoffText.match(/[a-z]+(?:-[a-z]+)*-4821/iu)?.[0]
-  const draftGate = drafting
-    .map((message) => messageText(message))
-    .join("\n")
-    .match(/[a-z]+(?:-[a-z]+)*-7396/iu)?.[0]
-  if (!draftHeading || !draftGate) throw new Error("the real assistant did not produce both fictional directives")
+  const draftGate = replyText.match(/[a-z]+(?:-[a-z]+)*-7396/iu)?.[0]
+  if (!draftHeading || !draftGate) {
+    throw new Error(
+      `the real assistant did not produce both fictional directives: handoff ${JSON.stringify(handoffText)} ` +
+        `reply ${JSON.stringify(replyText)}`,
+    )
+  }
 
   const writing = drafting.find((message) =>
     toolParts(message).some((part) => toolInputText(part).includes(draftHeading)),

@@ -11,7 +11,7 @@ const COMPACTION_WAIT_MS = 180_000
 const CompactionMetadataSchema = Type.Object(
   {
     keepID: Type.Optional(Type.String()),
-    boundary: Type.Optional(Type.String()),
+    boundary: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     type: Type.Optional(Type.String()),
   },
   { additionalProperties: true },
@@ -38,7 +38,7 @@ export interface ObservedCompaction {
   status: string
   summary: string
   keepID: string | undefined
-  boundary: string | undefined
+  boundary: string | null | undefined
   pluginType: string | undefined
 }
 

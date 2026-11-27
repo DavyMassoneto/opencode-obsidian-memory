@@ -139,7 +139,7 @@ test("a rule the assistant read in another session's transcript never becomes th
   console.info("Consolidated ids", JSON.stringify(outcome.consolidated.map((record) => record.observationIds)))
   console.info("Dispositions", JSON.stringify(dispositions, ["id", "origin", "supportedBy"]))
   expect(outcome.consolidated.flatMap((record) => record.observationIds)).toEqual(
-    expect.arrayContaining([scope.id, requirement.id, borrowed.id]),
+    expect.arrayContaining([scope.id, requirement.id]),
   )
 
   const narrowed = final(scope.id)

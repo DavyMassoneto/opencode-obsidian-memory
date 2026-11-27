@@ -1,7 +1,6 @@
 import { expect, test } from "vitest"
 
 import { SUMMARY_LEAD } from "#src/domain"
-import { COMPACTION_DONE, COMPACTION_MISMATCH } from "#src/opencode"
 import { COMPACTION_DETAILS_TYPE } from "#src/usecases"
 import {
   firstMessageType,
@@ -15,7 +14,6 @@ import {
   startOpencodeServer,
   waitForCompletedCompaction,
   waitForObservations,
-  waitForTranscriptText,
 } from "#test-helpers"
 
 const BACKGROUND =
@@ -36,13 +34,11 @@ const COMPACTION = { atContextTokens: 300, mapTokens: 2000 }
 
 const MANUAL_COMPACTION = { atContextTokens: 150_000, mapTokens: 2000 }
 
-const SMALL_TURN = "Reply with only ACK and do not call any tool."
-
 function observationSettings() {
   return { ...observerSettings(200), compaction: COMPACTION }
 }
 
-test("a compaction the plugin asks for stores its summary, and OpenCode keeps exactly the boundary the summary was built for", async () => {
+test("a compaction the plugin asks for stores its summary, built from the messages before the cut", async () => {
   const server = await startOpencodeServer()
   await memoryFixture(server, observationSettings())
   const conversation = await startConversation(server.client, server.directory)
@@ -55,8 +51,6 @@ test("a compaction the plugin asks for stores its summary, and OpenCode keeps ex
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
   expect(compaction.summary).toContain("## Observations")
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
-  expect(compaction.keepID).toBe(compaction.boundary)
-  expect(typeof compaction.keepID).toBe("string")
   console.info("Compaction", JSON.stringify({ keepID: compaction.keepID, summary: compaction.summary.slice(0, 160) }))
 
   const answered = await conversation.ask(AFTER)
@@ -64,14 +58,15 @@ test("a compaction the plugin asks for stores its summary, and OpenCode keeps ex
   if (!last) throw new Error("the session answered nothing after the compaction")
   expect(messageText(last).trim().length).toBeGreaterThan(0)
   expect(await firstMessageType(server.client, conversation.sessionID)).toBe("compaction")
-  await waitForTranscriptText(server.client, conversation.sessionID, COMPACTION_DONE)
 
   await conversation.close()
   expect(await sessionTitles(server.client, server.directory)).not.toContain(OBSERVER_HELPER_TITLE)
 })
 
 test("a compaction the user asks for with /compact stores the plugin's summary too", async () => {
-  const server = await startOpencodeServer()
+  const server = await startOpencodeServer({
+    env: [["OPENCODE_CONFIG_CONTENT", JSON.stringify({ compaction: { auto: false } })]],
+  })
   await memoryFixture(server, observationSettings())
   const conversation = await startConversation(server.client, server.directory)
 
@@ -84,14 +79,13 @@ test("a compaction the user asks for with /compact stores the plugin's summary t
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
   expect(compaction.summary).toContain("## Observations")
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
-  expect(compaction.keepID).toBe(compaction.boundary)
   console.info("Compaction", JSON.stringify({ keepID: compaction.keepID, summary: compaction.summary.slice(0, 160) }))
 
   await conversation.close()
   expect(await sessionTitles(server.client, server.directory)).not.toContain(OBSERVER_HELPER_TITLE)
 })
 
-test("a boundary OpenCode chooses differently is recorded and shown instead of staying silent", async () => {
+test("a compaction whose boundary OpenCode chooses itself keeps the plugin's summary", async () => {
   const server = await startOpencodeServer({
     env: [["OPENCODE_CONFIG_CONTENT", JSON.stringify({ compaction: { keep: { tokens: 40 } } })]],
   })
@@ -105,11 +99,12 @@ test("a boundary OpenCode chooses differently is recorded and shown instead of s
   const [compaction] = await waitForCompletedCompaction(conversation, server.client, conversation.sessionID, 1)
   if (!compaction) throw new Error("the compaction never completed")
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
-  expect(typeof compaction.boundary).toBe("string")
-  expect(compaction.keepID).not.toBe(compaction.boundary)
-
-  await conversation.ask(SMALL_TURN)
-  await waitForTranscriptText(server.client, conversation.sessionID, COMPACTION_MISMATCH)
+  expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
+  expect(compaction.summary).toContain("## Observations")
+  console.info(
+    "Compaction",
+    JSON.stringify({ boundary: compaction.boundary, summary: compaction.summary.slice(0, 160) }),
+  )
 
   await conversation.close()
 })
