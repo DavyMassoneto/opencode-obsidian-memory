@@ -1,14 +1,14 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process"
+import { type ChildProcess, spawn } from "node:child_process"
 import { mkdir, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { promisify } from "node:util"
 
 import { onTestFinished } from "vitest"
 
 import { e2eCredentials } from "./e2e-credentials.ts"
 import { serverEnvironment } from "./e2e-opencode-environment.ts"
+import { stopServerProcess } from "./e2e-opencode-process.ts"
 import type {
   DecisionModels,
   OpencodeClient,
@@ -54,10 +54,10 @@ export async function startOpencodeServer(options?: OpencodeServerOptions): Prom
   })
   const pid = child.pid
   if (typeof pid !== "number") throw new Error("opencode serve started without a process id")
-  onTestFinished(() => stopServer(pid))
+  onTestFinished(() => stopServerProcess(child, pid))
   const info = await serverInfo(child)
   const started = { client: clientOf(info, directory), directory, home, configDirectory, packageDirectory }
-  return { ...started, stop: () => stopStarted(child, pid) }
+  return { ...started, stop: () => stopServerProcess(child, pid) }
 }
 
 function folderOf(folder: string | undefined): Promise<string> {
@@ -183,19 +183,6 @@ function parseServerInfo(output: string): ServerInfo | null {
   if (!baseUrl) return null
   if (!secret) return null
   return { baseUrl, password: secret }
-}
-
-async function stopServer(pid: number): Promise<void> {
-  if (process.platform !== "win32") {
-    process.kill(pid)
-    return
-  }
-  await promisify(execFile)("taskkill", ["/pid", String(pid), "/T", "/F"]).catch(() => undefined)
-}
-
-function stopStarted(child: ChildProcess, pid: number): Promise<void> {
-  const exited = new Promise<void>((resolveExit) => child.once("exit", () => resolveExit()))
-  return stopServer(pid).then(() => exited)
 }
 
 export function freePort(): Promise<number> {
