@@ -1,8 +1,10 @@
+import { jsonDiagnostic } from "#src/opencode/rectification"
 import type { NotifyLevel } from "#src/opencode/ui"
 import type {
   AppliedWrite,
   ConsolidatedSession,
   CycleSettings,
+  ExplicitSave,
   Ledger,
   LedgerObservation,
   MemoryOperationContext,
@@ -24,15 +26,27 @@ import {
   CONSOLIDATION_RETRY_MS,
   CONSOLIDATION_SESSION_TITLE,
   CONSOLIDATION_UNEXPECTED,
+  CONSOLIDATION_WROTE_NOTHING,
   STATUS_CONSOLIDATING,
 } from "./constants.ts"
 import { consolidatedNotice, consolidatorFailureNotice, consolidatorStartedNotice } from "./notice.ts"
 import type { ConsolidationDeps, Promotion } from "./types.ts"
 
+export function roundSaved(applied: AppliedWrite[], notes: ExplicitSave[]): boolean {
+  if (notes.length > 0) return true
+  return applied.some((write) => write.status === "applied")
+}
+
 function tokensOf(observations: LedgerObservation[]): number {
   let total = 0
   for (const observation of observations) total += observation.tokens
   return total
+}
+
+function appliedStatus(applied: AppliedWrite[], reviewed: boolean): string {
+  if (applied.length > 0) return "writes"
+  if (!reviewed) return "no-material"
+  return "model-wrote-nothing"
 }
 
 function promotionOf(ledger: Ledger, atPoolTokens: number, poolTargetTokens: number): LedgerObservation[] {
@@ -124,6 +138,7 @@ export class Consolidation {
         task.complete,
       )
       if (!result.succeeded) return result.problems
+      if (promoted.length > 0 && !roundSaved(applied, result.output.notes)) return [CONSOLIDATION_WROTE_NOTHING]
       await this.#commit(sessionID, promotion, result.output, applied)
       return []
     } finally {
@@ -158,6 +173,10 @@ export class Consolidation {
         await this.#deps.store.append(sessionID, { kind: "note-written", data: { observationIds: batchIds, ...note } })
     }
     const changes = applied.filter((write) => write.status === "applied").length
+    await this.#deps.store.append(sessionID, {
+      kind: "diagnostic",
+      data: jsonDiagnostic("consolidation", appliedStatus(applied, consolidated.reviewed), JSON.stringify(applied)),
+    })
     await this.#notify(sessionID, consolidatedNotice(promoted.length, changes), "info")
   }
 

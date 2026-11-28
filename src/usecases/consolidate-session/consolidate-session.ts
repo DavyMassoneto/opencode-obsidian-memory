@@ -12,7 +12,12 @@ import { type CaptureReport, captureMemory } from "#src/usecases/capture-memory"
 import { cycleSettings } from "#src/usecases/observe-session"
 import { type MemoryOperationContext, memoryOperationInterruption } from "#src/usecases/operation-context"
 import { changedNotes } from "./notes.ts"
-import type { ConsolidateSessionRequest, ConsolidateSessionResult, ConsolidationCapture } from "./types.ts"
+import type {
+  ConsolidatedReply,
+  ConsolidateSessionRequest,
+  ConsolidateSessionResult,
+  ConsolidationCapture,
+} from "./types.ts"
 
 function captureOf(request: ConsolidateSessionRequest): ConsolidationCapture {
   return {
@@ -62,8 +67,20 @@ export async function consolidateSession(
     }
     return { succeeded: false, reason: "model-failed", problems: journey.problems, report }
   }
-  const { applied } = report
-  const notes = changedNotes(applied, request.owedNotes)
-  const workState = applyWorkState(request.workState, journey.output.workState, material, corrections)
-  return { succeeded: true, output: { applied, notes, journey: journey.output.journey, workState } }
+  return succeededSession(report, request, journey.output, material, corrections)
+}
+
+function succeededSession(
+  report: CaptureReport,
+  request: ConsolidateSessionRequest,
+  reply: ConsolidatedReply,
+  material: ReturnType<typeof journeyMaterial>,
+  corrections: ReturnType<typeof journeyMaterial>,
+): ConsolidateSessionResult {
+  const notes = changedNotes(report.applied, request.owedNotes)
+  const workState = applyWorkState(request.workState, reply.workState, material, corrections)
+  return {
+    succeeded: true,
+    output: { applied: report.applied, notes, journey: reply.journey, workState, reviewed: report.reviewed },
+  }
 }

@@ -14,4 +14,6 @@ export const CONSOLIDATION_RETRY_NOTICE = "It tries again in a minute."
 
 export const CONSOLIDATION_UNEXPECTED = "unexpected error"
 
+export const CONSOLIDATION_WROTE_NOTHING = "it finished without writing a note"
+
 export const CONSOLIDATION_RETRY_MS = 60_000

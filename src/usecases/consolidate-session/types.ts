@@ -1,4 +1,4 @@
-import type { LedgerObservation, WorkStateItem } from "#src/services"
+import type { applyWorkState, LedgerObservation, WorkStateItem } from "#src/services"
 import type { Succeeded } from "#src/shared"
 import type {
   AppliedListener,
@@ -27,6 +27,12 @@ export interface ConsolidatedSession {
   notes: ExplicitSave[]
   journey: string
   workState: WorkStateItem[]
+  reviewed: boolean
+}
+
+export interface ConsolidatedReply {
+  journey: string
+  workState: Parameters<typeof applyWorkState>[1]
 }
 
 export type ConsolidateSessionResult = Succeeded<ConsolidatedSession> | MemoryResolutionRefusal | CaptureFailure
