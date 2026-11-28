@@ -1,6 +1,6 @@
 # Roadmap
 
-The six phases in [VISION.md](VISION.md) (decision 6). Phases 1 to 5 are done; phase 6 is open. The end-to-end
+The six phases in [VISION.md](VISION.md) (decision 6). All six phases are done. The end-to-end
 scenarios named under each phase are the ones that cover it.
 
 ## Done
@@ -20,23 +20,19 @@ scenarios named under each phase are the ones that cover it.
    the origin checks and the helper sessions. `tests/e2e/compaction.e2e.test.ts`, `consolidation.e2e.test.ts`,
    `observation-cycle.e2e.test.ts`, `observation-authorship.e2e.test.ts`, `observation-origin.e2e.test.ts`,
    `observation-before-cut.e2e.test.ts`, `observation-code-mode.e2e.test.ts`.
+6. **Release.** CI on windows-latest runs lint, typecheck, `npm test`, the GUI build and the e2e suite on every push;
+   `release.yml` bumps with git-cliff, writes `CHANGELOG.md`, tags, publishes to npm and creates the GitHub release.
+   `opencode-obsidian-memory@0.1.0` is on npm with `dist/gui-experimental.cjs` in the tarball.
 
 ## Open
 
-### Phase 6 — release
-
-- **CI.** There is no workflow yet. `npm run test:e2e` is meant to run on windows-latest for every push, with
-  `OMNIROUTE_URL`, `OMNIROUTE_API_KEY` and `TYPESAFE_API_KEY` from repository secrets; lint, typecheck and `npm test`
-  on Windows, macOS and Linux.
-- **npm release.** The package is not on npm (`npm view opencode-obsidian-memory` returns 404) and the repository has no
-  `CHANGELOG.md`. `dist/gui-experimental.cjs` is listed in `files` but `dist/` is ignored by git, so a release must run
-  `npm run build:gui` before publishing or the desktop bundle is missing. `cliff.toml` and `git-cliff` are in place for
-  the changelog and the version bump.
-
 ### To do
 
+- **Publish through OIDC.** npm has a trusted publisher for `DavyMassoneto/opencode-obsidian-memory`, `release.yml`.
+  `release.yml` still publishes with the `NPM_TOKEN` granular token, which npm revokes in January 2027 (bypass-2FA
+  tokens); drop `NODE_AUTH_TOKEN` from the publish step before then and prove it on a release.
+
 - **Real tests for the remote embeddings providers** (`openai`, `google`) once the source of a real key is decided
-  (AGENTS.md, Tests). Their request shape is tested offline; no real provider is. AGENTS.md also names an `http`
-  provider, which the config schema does not have (`local`, `openai` and `google` only).
+  (AGENTS.md, Tests). Their request shape is tested offline; no real provider is.
 - **Jev 1.14.0 cutoffs.** The 0.5/0.5 starting value was not re-measured; [decision-thresholds.md](decision-thresholds.md)
   covers Laya only.
