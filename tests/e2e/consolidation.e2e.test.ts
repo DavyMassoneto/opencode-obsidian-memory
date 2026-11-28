@@ -29,7 +29,9 @@ const CHATTER =
 
 const ACK = "Reply with only ACK and do not call any tool."
 
-const ATTEMPTS = 44
+const WAIT_DEADLINE_MS = 240_000
+
+const CHANGES_IN_NOTICE = /(\d+) change\(s\) to the vaults/
 
 function consolidatorOf(): NonNullable<MemorySettings["consolidator"]> {
   const observer = observerSettings(200).observer
@@ -50,19 +52,28 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
+function changesOf(notice: string): number {
+  const matched = CHANGES_IN_NOTICE.exec(notice)
+  if (!matched) return 0
+  return Number(matched[1])
+}
+
 async function waitForConsolidation(
   server: OpencodeServer,
   conversation: Conversation,
   sessionID: string,
 ): Promise<string[]> {
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  const deadline = Date.now() + WAIT_DEADLINE_MS
+  for (;;) {
     const notices = syntheticNotices(await uiSessionTranscript(server.client, sessionID))
-    if (notices.some((notice) => notice.startsWith(CONSOLIDATION_SAVED))) return notices
+    const saved = notices.filter((notice) => notice.startsWith(CONSOLIDATION_SAVED))
+    if (saved.some((notice) => changesOf(notice) > 0)) return notices
+    if (Date.now() >= deadline) {
+      throw new Error(`the session ${sessionID} consolidated no note: ${JSON.stringify(notices)}`)
+    }
     await conversation.ask(ACK)
     await delay(500)
   }
-  const notices = syntheticNotices(await uiSessionTranscript(server.client, sessionID))
-  throw new Error(`the session ${sessionID} never consolidated: ${JSON.stringify(notices)}`)
 }
 
 async function noteFiles(folder: string): Promise<string[]> {
