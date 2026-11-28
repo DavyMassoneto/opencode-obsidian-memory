@@ -34,7 +34,11 @@ async function runMemoryImport(wiring: CommandWiring, sessionID: string): Promis
   if (plan.files.length === 0) return ui.notify(sessionID, `${IMPORT_NO_FILES} ${folderOf(plan)}.`, "info")
   await ui.status(sessionID, IMPORTING_STATUS)
   try {
-    const task = await wiring.completion.open({ title: IMPORT_SESSION_TITLE, model: plan.model })
+    const task = await wiring.completion.open({
+      title: IMPORT_SESSION_TITLE,
+      model: plan.model,
+      parentID: sessionID,
+    })
     try {
       await reportImport(wiring, sessionID, plan, operation, task.complete)
     } finally {

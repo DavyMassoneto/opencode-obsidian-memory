@@ -19,7 +19,7 @@ scenarios named under each phase are the ones that cover it.
 5. **Observation cycle.** The observer, memory compaction against OpenCode's `compaction.keep.tokens`, the consolidator,
    the origin checks and the helper sessions. `tests/e2e/compaction.e2e.test.ts`, `consolidation.e2e.test.ts`,
    `observation-cycle.e2e.test.ts`, `observation-authorship.e2e.test.ts`, `observation-origin.e2e.test.ts`,
-   `observation-before-cut.e2e.test.ts`, `observation-code-mode.e2e.test.ts`.
+   `observation-before-cut.e2e.test.ts`, `observation-code-mode.e2e.test.ts`, `helper-sessions.e2e.test.ts`.
 6. **Release.** CI on windows-latest runs lint, typecheck, `npm test`, the GUI build and the e2e suite on every push;
    `release.yml` bumps with git-cliff, writes `CHANGELOG.md`, tags, publishes to npm and creates the GitHub release.
    `opencode-obsidian-memory@0.1.0` is on npm with `dist/gui-experimental.cjs` in the tarball.

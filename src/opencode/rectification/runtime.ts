@@ -129,6 +129,7 @@ export class Rectification {
       const task = await this.#deps.completion.open({
         title: RECTIFICATION_SESSION_TITLE,
         model: settings.observer.model,
+        parentID: sessionID,
       })
       try {
         const recorder: ReplyRecorder = { status: "completed", text: "" }

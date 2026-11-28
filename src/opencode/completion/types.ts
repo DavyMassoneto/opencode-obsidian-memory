@@ -5,6 +5,7 @@ import type { ChatModelReference, CompletionPort, CompletionRequest } from "#src
 export interface HelperCompletionRequest {
   title: string
   model: ChatModelReference
+  parentID: string
 }
 
 export type CompletionReply = Awaited<ReturnType<CompletionPort>>
@@ -24,6 +25,10 @@ export interface HelperCompletion {
 }
 
 export type CompletionSessionDomain = Pick<SessionDomain, "create" | "remove" | "generate" | "hook">
+
+export type SessionListEntry = Awaited<ReturnType<SessionDomain["list"]>>["data"][number]
+
+export type HelperSessionDomain = Pick<SessionDomain, "list" | "remove">
 
 export interface CompletionDomain {
   session: CompletionSessionDomain

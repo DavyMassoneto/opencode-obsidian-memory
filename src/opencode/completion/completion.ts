@@ -2,6 +2,7 @@ import type { Registration } from "@opencode/plugin/promise/registration"
 import type { SessionGenerate } from "@opencode/plugin/promise/session"
 
 import type { CompletionPort, CompletionRequest } from "#src/usecases"
+import { HELPER_METADATA } from "./constants.ts"
 import type {
   CompletionDomain,
   CompletionReply,
@@ -19,6 +20,8 @@ async function openCompletion(domain: CompletionDomain, request: HelperCompletio
   const created = await domain.session.create({
     title: request.title,
     model: { providerID: request.model.provider, id: request.model.id },
+    parentID: request.parentID,
+    metadata: HELPER_METADATA,
   })
   const sessionID = created.id
   const steered: SteeredRequest = { system: "", thinking: undefined }

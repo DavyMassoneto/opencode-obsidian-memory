@@ -1,4 +1,5 @@
 export * from "./compaction/index.ts"
+export * from "./completion/index.ts"
 export * from "./consolidation/index.ts"
 export * from "./cycle/index.ts"
 export * from "./jev/index.ts"

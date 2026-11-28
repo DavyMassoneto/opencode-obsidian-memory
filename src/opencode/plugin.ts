@@ -7,7 +7,7 @@ import type { SessionDomain } from "@opencode/plugin/promise/session"
 import type { ToolDomain } from "@opencode/plugin/promise/tool"
 
 import { type CatalogDomain, catalogDomain, commandWiring, omLoadedOf, registerCommands } from "#src/opencode/commands"
-import { helperCompletion } from "#src/opencode/completion"
+import { helperCompletion, removeHelperSessions } from "#src/opencode/completion"
 import { type StartedCycle, startCycle } from "#src/opencode/cycle"
 import { type ClassifierAvailable, jevSource, TYPESAFE_PROVIDER } from "#src/opencode/jev"
 import { memoryAddTool } from "#src/opencode/memory-add"
@@ -33,6 +33,7 @@ export default Plugin.define({
   setup: async (context) => {
     const home = homedir()
     const workingFolder = context.location.directory
+    await removeHelperSessions(context.session)
     const paths = memoryDataPaths(hostConfigFolders(home))
     const semantic = new SemanticRuntime(paths.modelCachePath)
     const sessions = new MemorySessionKeeper(semantic.source)
@@ -58,7 +59,7 @@ export default Plugin.define({
     )
     registrations.push(await registerMemoryCommands(context, wiring, ui.port, home, catalog))
     const cycle = await startCycle(context, wiring, ui, home)
-    return () => stop(sessions, memory, relevant, registrations, ui, semantic, cycle, map)
+    return () => stop(context, sessions, memory, relevant, registrations, ui, semantic, cycle, map)
   },
 })
 
@@ -83,6 +84,7 @@ async function registerMemoryCommands(
 }
 
 async function stop(
+  context: Context,
   sessions: MemorySessionKeeper,
   memory: SessionMemory,
   relevant: RelevantMemory,
@@ -93,6 +95,7 @@ async function stop(
   map: MemoryMap,
 ): Promise<void> {
   await cycle.stop()
+  await removeHelperSessions(context.session)
   sessions.stopAll()
   memory.clear()
   map.clear()

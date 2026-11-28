@@ -106,6 +106,7 @@ export class Consolidation {
     const task = await this.#deps.completion.open({
       title: CONSOLIDATION_SESSION_TITLE,
       model: settings.consolidator.model,
+      parentID: sessionID,
     })
     try {
       const result = await consolidateSession(

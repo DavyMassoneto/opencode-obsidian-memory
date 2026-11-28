@@ -14,7 +14,7 @@ async function commit(deps: ChunkDeps, request: ChunkRequest, drafts: ObserverDr
 export async function runChunk(deps: ChunkDeps, request: ChunkRequest): Promise<string[]> {
   try {
     const model = request.settings.observer.model
-    const task = await deps.completion.open({ title: OBSERVER_SESSION_TITLE, model })
+    const task = await deps.completion.open({ title: OBSERVER_SESSION_TITLE, model, parentID: request.sessionID })
     try {
       const signal = AbortSignal.any([request.signal, request.operation.signal])
       const result = await observeChunk(
