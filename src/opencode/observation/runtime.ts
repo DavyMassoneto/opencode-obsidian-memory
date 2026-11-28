@@ -179,10 +179,8 @@ export class ObservationRuntime {
   async #settings(sessionID: string): Promise<CycleSettings | null> {
     const first = await this.#settingsWith(sessionID, null)
     if (!first) return null
-    if (first.succeeded) {
-      if (!first.output.vaultConfigured) return null
-      return first.output
-    }
+    if (first.succeeded && first.output.vaultConfigured) return first.output
+    if (first.succeeded) return null
     if (first.reason !== "not-configured") return null
     const model = await this.#cycleModel(sessionID)
     if (!model) return null

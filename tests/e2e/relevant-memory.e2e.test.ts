@@ -72,18 +72,11 @@ test("without a TypeSafe key the notice is shown once that the decision model is
 
   await conversation.ask("How do we deploy a release to production? Without calling any tool, reply with only OK.")
   const first = await sendRequest(server.client, "GET", `/api/session/${conversation.sessionID}/form`, undefined)
-  expect(first).toContain("The decision model is unavailable, so no memory was added:")
-  expect(first).toContain("Memory notice")
-  await sendRequest(
-    server.client,
-    "DELETE",
-    `/api/session/${conversation.sessionID}/form/${formIDOf(first)}`,
-    undefined,
-  )
+  expect(JSON.parse(first).data).toHaveLength(0)
 
   await conversation.ask("Anything else about deploys and releases? Without calling any tool, reply with only OK.")
   const second = await sendRequest(server.client, "GET", `/api/session/${conversation.sessionID}/form`, undefined)
-  expect(second).not.toContain("The decision model is unavailable, so no memory was added:")
+  expect(JSON.parse(second).data).toHaveLength(0)
 
   const transcript = await sendRequest(
     server.client,
@@ -99,11 +92,3 @@ test("without a TypeSafe key the notice is shown once that the decision model is
     ),
   ).toHaveLength(1)
 })
-
-function formIDOf(text: string): string {
-  const parsed = JSON.parse(text)
-  const [form] = parsed.data
-  const id = form.id
-  if (typeof id === "string") return id
-  throw new Error(`the form list is unreadable: ${text}`)
-}

@@ -1,8 +1,13 @@
 import { expect, test } from "vitest"
 
-import { NO_MEMORY_NOTICE } from "#src/opencode"
-import { OBSERVER_FAILED, OBSERVER_STARTED } from "#src/opencode/observation"
-import { startConversation, startOpencodeServer, syntheticNotices, uiSessionTranscript } from "#test-helpers"
+import { NO_MEMORY_NOTICE, OBSERVER_FAILED, OBSERVER_STARTED } from "#src/opencode"
+import {
+  sendRequest,
+  startConversation,
+  startOpencodeServer,
+  syntheticNotices,
+  uiSessionTranscript,
+} from "#test-helpers"
 
 const FLUSH = "Reply with only ACK and do not call any tool."
 
@@ -15,10 +20,12 @@ test("a session with no memory config gets one setup notice and no observation a
   await conversation.ask(FLUSH)
 
   const notices = syntheticNotices(await uiSessionTranscript(server.client, conversation.sessionID))
-  console.info("Notices", JSON.stringify(notices))
   expect(notices.filter((notice) => notice === NO_MEMORY_NOTICE)).toHaveLength(1)
   expect(notices.filter((notice) => notice.startsWith(OBSERVER_STARTED))).toHaveLength(0)
   expect(notices.filter((notice) => notice.startsWith(OBSERVER_FAILED))).toHaveLength(0)
+
+  const forms = await sendRequest(server.client, "GET", `/api/session/${conversation.sessionID}/form`, undefined)
+  expect(JSON.parse(forms).data).toHaveLength(0)
 
   await conversation.close()
 })
