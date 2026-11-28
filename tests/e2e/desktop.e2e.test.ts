@@ -62,7 +62,7 @@ test.skipIf(!desktopAvailable())(
     expect(status?.name).toBe("memory: observing")
 
     const observer = scenario.results.find((result) => result.step === "observer")
-    expect(observer?.found).toBe(true)
+    expect(observer?.found, JSON.stringify(scenario.results)).toBe(true)
     expect(observer?.name?.startsWith("Memory observer started:")).toBe(true)
 
     const config = JSON.parse(await readFile(scenario.configPath, "utf8"))

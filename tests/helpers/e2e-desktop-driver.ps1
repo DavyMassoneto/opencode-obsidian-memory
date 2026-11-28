@@ -104,7 +104,9 @@ try {
       $found = Wait-For {
         $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($item in $all) {
-          if ($item.Current.Name.StartsWith($Prefix)) { return $item }
+          $name = $item.Current.Name
+          if (-not $name) { continue }
+          if ($name.StartsWith($Prefix)) { return $item }
         }
         return $null
       } $Seconds
