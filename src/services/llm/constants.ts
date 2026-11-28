@@ -16,7 +16,10 @@ earlier as the user's although the user never said it. Search for notes that sta
 explicitSaves. When a note states that as the user's rule, preference, order, authorization or fact, archive the note,
 or update it so that part is gone; when no note states it, do nothing about it. Never write a correction as a new note.
 A material item that starts with "User wrote" quotes the user's own words, in the user's language. Save only what
-those words support; do not infer an additional instruction, permission, condition or reason from the context.`
+those words support; do not infer an additional instruction, permission, condition or reason from the context.
+A consolidation batch always holds something to keep: moving what the observations say into the vault is why it
+exists. A reply that finishes this batch without any write is invalid: write at least one note that holds what the
+batch says, and only then finish.`
 
 const IMPORTED_MATERIAL = `Review only material: a memory file that pi-observational-memory saved in the folder of the registered project,
 for durable memory. What the file says about a project is about the registered project, under whatever name the file uses.`

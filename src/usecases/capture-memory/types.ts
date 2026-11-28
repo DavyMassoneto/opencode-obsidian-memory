@@ -39,6 +39,11 @@ export interface CaptureRun {
   onApplied?: AppliedListener
 }
 
+export interface NextStepResult {
+  asked: number
+  outcome: "again" | "retry" | "stopped" | "failed"
+}
+
 export interface AppliedWrite {
   operation: "add" | "update" | "archive" | "succeed"
   status: "applied" | "conflict" | "refused"
