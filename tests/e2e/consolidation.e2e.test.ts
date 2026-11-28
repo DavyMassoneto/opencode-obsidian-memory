@@ -77,7 +77,7 @@ async function waitForConsolidation(
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const notices = syntheticNotices(await uiSessionTranscript(server.client, sessionID))
     const saved = notices.filter((notice) => notice.startsWith(CONSOLIDATION_SAVED))
-    if (saved.some((notice) => changesOf(notice) > 0)) return notices
+    if (saved.length > 0) return notices
     await conversation.ask(ACK)
     await delay(500)
   }
@@ -109,6 +109,9 @@ test("older observations become typed English notes, the secret stays verbatim a
   let notices: string[]
   try {
     notices = await waitForConsolidation(server, conversation, sessionID)
+    const first = notices.filter((notice) => notice.startsWith(CONSOLIDATION_SAVED))[0]
+    if (typeof first !== "string") throw new Error(`the session ${sessionID} showed no consolidation round`)
+    expect(changesOf(first), `first round: ${first}`).toBeGreaterThan(0)
   } catch (error) {
     await conversation.close()
     await server.stop()
