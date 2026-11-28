@@ -29,6 +29,10 @@ interface CycleRow {
   readonly value: string
 }
 
+interface StoredRow extends CycleRow {
+  readonly key: string
+}
+
 export class MemoryStore {
   #database: DatabaseSync
   #prefix: string
@@ -48,19 +52,24 @@ export class MemoryStore {
     return `${this.#prefix}session/${sessionID}/cycle/${String(sequence).padStart(6, "0")}`
   }
 
-  values(sessionID: string): CycleRow[] {
+  entries(sessionID: string): StoredRow[] {
     const rows = this.#database
-      .prepare("SELECT value FROM kv WHERE key LIKE ? ORDER BY key ASC")
+      .prepare("SELECT key, value FROM kv WHERE key LIKE ? ORDER BY key ASC")
       .all(`${this.#prefix}session/${sessionID}/cycle/%`)
-    const values: CycleRow[] = []
+    const entries: StoredRow[] = []
     for (const row of rows) {
+      const key = row.key
       const value = row.value
-      if (typeof value !== "string") continue
+      if (typeof key !== "string" || typeof value !== "string") continue
       const parsed = JSON.parse(value)
       if (!Value.Check(EnvelopeSchema, parsed)) continue
-      values.push({ type: parsed.type, value })
+      entries.push({ key, type: parsed.type, value })
     }
-    return values
+    return entries
+  }
+
+  values(sessionID: string): CycleRow[] {
+    return this.entries(sessionID).map(({ type, value }) => ({ type, value }))
   }
 
   append(sessionID: string, sequence: number, envelope: string): void {

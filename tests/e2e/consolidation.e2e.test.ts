@@ -7,12 +7,14 @@ import { JOURNEY_HEADING, ORIGIN_MARKS, USER_WORDS_LEAD } from "#src/domain"
 import { CONSOLIDATION_SAVED } from "#src/opencode"
 import type { Conversation, MemorySettings, OpencodeServer } from "#test-helpers"
 import {
+  cycleRecordsOf,
   memoryFixture,
   observerSettings,
   startConversation,
   startOpencodeServer,
   syntheticNotices,
   uiSessionTranscript,
+  useTempFolder,
 } from "#test-helpers"
 
 const RULE =
@@ -29,7 +31,7 @@ const CHATTER =
 
 const ACK = "Reply with only ACK and do not call any tool."
 
-const WAIT_DEADLINE_MS = 240_000
+const ATTEMPTS = 44
 
 const CHANGES_IN_NOTICE = /(\d+) change\(s\) to the vaults/
 
@@ -58,22 +60,29 @@ function changesOf(notice: string): number {
   return Number(matched[1])
 }
 
+function recordsText(databasePath: string, sessionID: string): string {
+  try {
+    return JSON.stringify(cycleRecordsOf(databasePath, sessionID))
+  } catch (error) {
+    if (error instanceof Error) return `unreadable records: ${error.message}`
+    return `unreadable records: ${String(error)}`
+  }
+}
+
 async function waitForConsolidation(
   server: OpencodeServer,
   conversation: Conversation,
   sessionID: string,
 ): Promise<string[]> {
-  const deadline = Date.now() + WAIT_DEADLINE_MS
-  for (;;) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const notices = syntheticNotices(await uiSessionTranscript(server.client, sessionID))
     const saved = notices.filter((notice) => notice.startsWith(CONSOLIDATION_SAVED))
     if (saved.some((notice) => changesOf(notice) > 0)) return notices
-    if (Date.now() >= deadline) {
-      throw new Error(`the session ${sessionID} consolidated no note: ${JSON.stringify(notices)}`)
-    }
     await conversation.ask(ACK)
     await delay(500)
   }
+  const notices = syntheticNotices(await uiSessionTranscript(server.client, sessionID))
+  throw new Error(`the session ${sessionID} consolidated no note: ${JSON.stringify(notices)}`)
 }
 
 async function noteFiles(folder: string): Promise<string[]> {
@@ -88,20 +97,34 @@ async function noteFiles(folder: string): Promise<string[]> {
 }
 
 test("older observations become typed English notes, the secret stays verbatim and no journey text reaches the vault", async () => {
-  const server = await startOpencodeServer()
+  const databasePath = join(await useTempFolder(), "opencode.db")
+  const server = await startOpencodeServer({ databasePath })
   const fixture = await memoryFixture(server, settingsOf())
   const conversation = await startConversation(server.client, server.directory)
+  const sessionID = conversation.sessionID
 
   await conversation.ask(RULE)
   await conversation.ask(SECRET)
   await conversation.ask(CHATTER)
-  const notices = await waitForConsolidation(server, conversation, conversation.sessionID)
+  let notices: string[]
+  try {
+    notices = await waitForConsolidation(server, conversation, sessionID)
+  } catch (error) {
+    await conversation.close()
+    await server.stop()
+    let reason = "the consolidation failed without a message"
+    if (error instanceof Error) reason = error.message
+    throw new Error(`${reason}\ncycle records: ${recordsText(databasePath, sessionID)}`)
+  }
   console.info("Consolidated", JSON.stringify(notices.filter((notice) => notice.startsWith(CONSOLIDATION_SAVED))))
 
+  await conversation.close()
+  await server.stop()
   const files = await noteFiles(fixture.vaultFolder)
   const notes = await Promise.all(files.map(async (path) => ({ path, text: await readFile(path, "utf8") })))
   console.info("Notes", JSON.stringify(notes.map((note) => note.path)))
-  expect(notes.length).toBeGreaterThan(0)
+  console.info("Records", recordsText(databasePath, sessionID))
+  expect(notes.length, `cycle records: ${recordsText(databasePath, sessionID)}`).toBeGreaterThan(0)
   for (const note of notes) {
     expect(note.text).toContain("\ntype: ")
     expect(note.text).not.toContain(JOURNEY_HEADING)
@@ -115,6 +138,4 @@ test("older observations become typed English notes, the secret stays verbatim a
   const kept = notes.map((note) => note.text).join("\n")
   expect(kept).toContain("TARTARUGA-42")
   expect(kept.toLowerCase()).not.toContain("separador decimal")
-
-  await conversation.close()
 })

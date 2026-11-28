@@ -123,3 +123,66 @@ export interface ModelLimit {
   readonly context: number
   readonly output: number
 }
+
+export interface StoredCycleEntry {
+  readonly key: string
+  readonly type: string
+  readonly value: string
+}
+
+export interface StoredObservationsEntry {
+  readonly key: string
+  readonly fromId: string
+  readonly coversUpToId: string
+  readonly ids: string[]
+}
+
+export interface StoredConsolidatedEntry {
+  readonly key: string
+  readonly observationIds: string[]
+}
+
+export interface StoredConsolidationMetaEntry {
+  readonly key: string
+  readonly observationIds: string[]
+  readonly notes: number
+}
+
+export interface StoredNoteEntry {
+  readonly key: string
+  readonly vault: string
+  readonly path: string
+  readonly observationIds: string[]
+}
+
+export interface StoredRectifiedEntry {
+  readonly key: string
+  readonly recordId: string
+  readonly origins: string[]
+}
+
+export interface StoredRectifyFailedEntry {
+  readonly key: string
+  readonly recordId: string
+  readonly problem: string
+}
+
+export interface StoredDiagnosticEntry {
+  readonly key: string
+  readonly source: string
+  readonly status: string
+  readonly length: number
+  readonly head: string
+  readonly tail: string
+}
+
+export interface CycleRecordsSummary {
+  readonly observations: ReadonlyArray<StoredObservationsEntry>
+  readonly consolidated: ReadonlyArray<StoredConsolidatedEntry>
+  readonly meta: ReadonlyArray<StoredConsolidationMetaEntry>
+  readonly notes: ReadonlyArray<StoredNoteEntry>
+  readonly rectified: ReadonlyArray<StoredRectifiedEntry>
+  readonly rectifyFailed: ReadonlyArray<StoredRectifyFailedEntry>
+  readonly diagnostics: ReadonlyArray<StoredDiagnosticEntry>
+  readonly userWords: number
+}
