@@ -57,6 +57,10 @@ jobs:
       - if: steps.next.outputs.release == 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm whoami
+      - if: steps.next.outputs.release == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public
       - if: steps.next.outputs.release == 'true'
         run: git push origin HEAD:main "${{ steps.next.outputs.tag }}"
