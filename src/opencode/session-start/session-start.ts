@@ -5,6 +5,7 @@ import { loadDontForget, trackDontForget } from "#src/usecases"
 export class SessionMemory {
   #wiring: ToolWiring
   #blocks = new Map<string, string>()
+  #unconfigured = new Set<string>()
 
   constructor(wiring: ToolWiring) {
     this.#wiring = wiring
@@ -18,12 +19,18 @@ export class SessionMemory {
     return text
   }
 
+  unconfigured(sessionId: string): boolean {
+    return this.#unconfigured.has(sessionId)
+  }
+
   forget(sessionId: string): void {
     this.#blocks.delete(sessionId)
+    this.#unconfigured.delete(sessionId)
   }
 
   clear(): void {
     this.#blocks.clear()
+    this.#unconfigured.clear()
   }
 
   async #load(sessionId: string): Promise<string> {
@@ -37,6 +44,7 @@ export class SessionMemory {
     if (!operation) return ""
     try {
       const result = await loadDontForget(operation)
+      if (!result.succeeded && result.reason === "not-configured") this.#unconfigured.add(sessionId)
       trackDontForget(entry.loaded, result)
       return renderMemoryBlock(result)
     } catch (error) {

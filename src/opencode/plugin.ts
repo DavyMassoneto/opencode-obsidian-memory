@@ -22,7 +22,7 @@ import { hostConfigFolders, memoryDataPaths } from "#src/opencode/paths"
 import { type ContextMemoryEvent, injectAfter, lastUserPrompt, RelevantMemory } from "#src/opencode/relevant-memory"
 import { SemanticRuntime } from "#src/opencode/semantic"
 import { MemorySessionKeeper } from "#src/opencode/session"
-import { SessionMemory } from "#src/opencode/session-start"
+import { NO_MEMORY_NOTICE, SessionMemory } from "#src/opencode/session-start"
 import { type MemoryUi, memoryUi, type UiPort } from "#src/opencode/ui"
 import { vaultGuardHandler } from "#src/opencode/vault-guard"
 import type { ToolWiring } from "#src/opencode/wiring"
@@ -52,7 +52,7 @@ export default Plugin.define({
     )
     const registrations: Registration[] = []
     registrations.push(await registerTools(context.tool, wiring))
-    registrations.push(await registerContext(context.session, memory, relevant, map))
+    registrations.push(await registerContext(context.session, memory, relevant, map, ui.port))
     registrations.push(
       await context.tool.hook("execute.before", vaultGuardHandler(paths.configPath, home, workingFolder)),
     )
@@ -118,12 +118,27 @@ async function registerContext(
   memory: SessionMemory,
   relevant: RelevantMemory,
   map: MemoryMap,
+  port: UiPort,
 ): Promise<Registration> {
+  const told = new Set<string>()
   return session.hook("context", async (event) => {
     await injectMemoryBlock(event, memory)
+    await tellUnconfigured(event, memory, port, told)
     await injectMemoryMap(event, map)
     await injectRelevantMemory(event, relevant)
   })
+}
+
+async function tellUnconfigured(
+  event: ContextMemoryEvent,
+  memory: SessionMemory,
+  port: UiPort,
+  told: Set<string>,
+): Promise<void> {
+  if (!memory.unconfigured(event.sessionID)) return
+  if (told.has(event.sessionID)) return
+  told.add(event.sessionID)
+  await port.notify(event.sessionID, NO_MEMORY_NOTICE, "info")
 }
 
 async function injectMemoryMap(event: ContextMemoryEvent, map: MemoryMap): Promise<void> {
