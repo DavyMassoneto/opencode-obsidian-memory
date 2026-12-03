@@ -38,6 +38,7 @@
     "node": ">=22.19.0"
   },
   "files": [
+    "THIRD_PARTY_NOTICES.md",
     "src",
     "dist"
   ],
