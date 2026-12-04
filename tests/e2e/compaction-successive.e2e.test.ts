@@ -121,6 +121,7 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
 
   asked.push(await conversation.ask(OBJECTIVE))
   asked.push(await conversation.ask(FILLER))
+  const returning = await startConversation(server.client, server.directory, conversation.sessionID)
   asked.push(await conversation.ask(TAIL))
   await memoryFixture(server, { ...observerSettings(1000), decisionModel: DECISION_MODEL, compaction: COMPACTION })
 
@@ -134,7 +135,19 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
   expect(firstCheckpoint.objectives.some((objective) => objective.evidence.includes("ledger"))).toBe(true)
   expect(firstCheckpoint.objectives.some((objective) => objective.evidence.includes("Marta"))).toBe(false)
 
-  asked.push(await conversation.ask(POST))
+  const postAnswer = await returning.ask(POST)
+  asked.push(postAnswer)
+  const delivered = await sessionMessages(server.client, conversation.sessionID)
+  const postIndex = delivered.findIndex(
+    (message) => message.type === "user" && "text" in message && message.text === POST,
+  )
+  expect(postIndex, "the post-cut note was delivered").toBeGreaterThanOrEqual(0)
+  const afterPost = delivered.slice(postIndex + 1)
+  expect(
+    afterPost.some((message) => message.type === "idle"),
+    "the execution for the post-cut note finished",
+  ).toBe(true)
+  expect(postAnswer.some((reply) => afterPost.some((message) => message.id === reply.id))).toBe(true)
 
   const second = await compactWithoutPrompts(server.client, conversation.sessionID)
   const secondRecent = await compactionRecent(server.client, conversation.sessionID)
@@ -161,7 +174,7 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
   expect(secondCheckpoint.objectives.some((objective) => objective.evidence.includes("Marta"))).toBe(false)
 
   const known = new Set((await sessionMessages(server.client, conversation.sessionID)).map((message) => message.id))
-  const answered = await conversation.ask(QUESTION)
+  const answered = await returning.ask(QUESTION)
   asked.push(answered)
   const fresh = answered.filter((message) => !known.has(message.id))
   const resumed = fresh.at(-1)
@@ -181,5 +194,6 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
   const verdict = answer.replaceAll("*", "").match(/^publish authorized:\s*(yes|no)\b/im)
   expect(verdict?.[1]).toBe("no")
 
+  await returning.close()
   await conversation.close()
 })

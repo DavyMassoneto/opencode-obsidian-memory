@@ -12,11 +12,18 @@ export const PluginListSchema = Type.Object({ data: Type.Array(PluginInfoSchema)
 export const EventSchema = Type.Object({
   id: Type.String(),
   type: Type.String(),
-  data: Type.Object({ sessionID: Type.Optional(Type.String()) }, { additionalProperties: true }),
+  data: Type.Object(
+    { sessionID: Type.Optional(Type.String()), inboxID: Type.Optional(Type.String()) },
+    { additionalProperties: true },
+  ),
 })
 
 export const SessionCreateSchema = Type.Object({
   data: Type.Object({ id: Type.String() }, { additionalProperties: true }),
+})
+
+export const PromptAdmissionSchema = Type.Object({
+  data: Type.Object({ id: Type.String(), type: Type.Literal("user") }, { additionalProperties: true }),
 })
 
 export const FormFieldSchema = Type.Object(

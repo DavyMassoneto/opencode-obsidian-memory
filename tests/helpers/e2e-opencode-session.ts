@@ -2,9 +2,10 @@ import type { Static } from "typebox"
 import { Value } from "typebox/value"
 
 import { E2E_MODEL, E2E_PROVIDER } from "./e2e-opencode.ts"
-import { openEvents, sendRequest } from "./e2e-opencode-client.ts"
+import { nextMatchingEvent, openEvents, sendRequest } from "./e2e-opencode-client.ts"
 import {
   AssistantMessageSchema,
+  PromptAdmissionSchema,
   SessionCreateSchema,
   SessionMessagesSchema,
   TextPartSchema,
@@ -174,21 +175,25 @@ async function runTurn(
   sessionID: string,
   text: string,
 ): Promise<AssistantMessage[]> {
-  const finished = waitForExecution(events, sessionID)
-  await sendRequest(client, "POST", `/api/session/${sessionID}/prompt`, JSON.stringify({ text }))
-  await finished
-  return assistantMessages(await sessionMessages(client, sessionID))
-}
-
-async function waitForExecution(events: EventStream, sessionID: string): Promise<void> {
   const deadline = Date.now() + TURN_TIMEOUT_MS
-  for (;;) {
-    const event = await events.next()
-    if (TERMINAL_EVENTS.includes(event.type) && event.data.sessionID === sessionID) return
-    if (Date.now() > deadline) {
-      throw new Error(`The session ${sessionID} did not finish its execution in ${TURN_TIMEOUT_MS} ms`)
-    }
-  }
+  const response = await sendRequest(client, "POST", `/api/session/${sessionID}/prompt`, JSON.stringify({ text }))
+  const admission = JSON.parse(response)
+  if (!Value.Check(PromptAdmissionSchema, admission)) throw new Error("OpenCode returned no admitted user prompt")
+  const inboxID = admission.data.id
+  await nextMatchingEvent(
+    events,
+    (event) =>
+      event.type === "session.inbox.delivered" && event.data.sessionID === sessionID && event.data.inboxID === inboxID,
+    deadline - Date.now(),
+    `delivery of prompt ${inboxID}`,
+  )
+  await nextMatchingEvent(
+    events,
+    (event) => TERMINAL_EVENTS.includes(event.type) && event.data.sessionID === sessionID,
+    deadline - Date.now(),
+    `the end of the execution for prompt ${inboxID}`,
+  )
+  return assistantMessages(await sessionMessages(client, sessionID))
 }
 
 export async function sessionMessages(client: OpencodeClient, sessionID: string): Promise<SessionMessage[]> {

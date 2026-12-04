@@ -59,13 +59,16 @@ In the [successive-cuts scenario](../tests/e2e/compaction-successive.e2e.test.ts
 first cut's retained tail but not in the second's. It was still in the second summary. A carried objective
 names the original user message the plugin verified before the first cut. Asked separately whether
 the user had already authorized publication, the resumed agent answered **no** and stated the release objective.
+The test client waits for OpenCode to deliver the specific user message before accepting an execution-ended
+event. The completion of an earlier turn therefore cannot stand in for the response to the post-cut note.
 In the [objective-change scenario](../tests/e2e/compaction-objective-switch.e2e.test.ts), the user explicitly
 stopped the Ledger release and switched to Atlas. Neither the new name nor the stop instruction was in the
 second tail. The resumed agent named **Atlas** as current and **Ledger** as replaced, without calling tools.
 
-The [fallback scenario](../tests/e2e/compaction-fallback.e2e.test.ts) makes the observer unavailable after the
-first successful save. Instead of publishing a partial checkpoint, the plugin leaves the cut to OpenCode. On
-resuming, the agent still identifies the objective and the build run mentioned after the observer stopped.
+The [fallback scenario](../tests/e2e/compaction-fallback.e2e.test.ts) checks the first observation on disk,
+then makes the observer unavailable. The later user message has no fully read range. Instead of publishing a
+partial checkpoint, the plugin leaves the cut to OpenCode. On resuming, the agent still identifies the objective
+and the build run mentioned after the observer stopped.
 The same test file covers an upgrade: a pre-upgrade record listed the message IDs for a long tool result but
 omitted the build ID at its end. A later observation did not make the old range trustworthy; OpenCode wrote the
 summary, and the resumed agent could name the build ID without tools.

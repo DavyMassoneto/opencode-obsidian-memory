@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { expect, test } from "vitest"
 
 import { SUMMARY_LEAD } from "#src/domain"
-import { OBSERVER_FAILED, OBSERVER_SAVED } from "#src/opencode"
+import { OBSERVER_FAILED } from "#src/opencode"
 import { COMPACTION_DETAILS_TYPE } from "#src/usecases"
 import {
   compactWithoutPrompts,
@@ -18,6 +18,8 @@ import {
   observedCalls,
   observerSettings,
   openNotices,
+  prefixCoverage,
+  rangesOf,
   sessionMessages,
   sourceRecordsOf,
   startConversation,
@@ -25,6 +27,7 @@ import {
   toolOutputBefore,
   useTempFolder,
   visibleTail,
+  waitForObservations,
 } from "#test-helpers"
 
 const OBJECTIVE =
@@ -46,7 +49,9 @@ const OBSERVATION_THRESHOLD = 25
 const MISSING_PROVIDER = "provider-that-does-not-exist"
 
 test("a cut whose last stretch cannot be observed keeps the native summary instead of a partial checkpoint", async () => {
+  const databasePath = join(await useTempFolder(), "opencode.db")
   const server = await startOpencodeServer({
+    databasePath,
     env: [["OPENCODE_CONFIG_CONTENT", JSON.stringify({ compaction: { auto: false, keep: { tokens: 80 } } })]],
   })
   const compaction = { atContextTokens: 150_000, mapTokens: 2000 }
@@ -57,11 +62,15 @@ test("a cut whose last stretch cannot be observed keeps the native summary inste
   await memoryFixture(server, { ...working, decisionModel, compaction })
   const conversation = await startConversation(server.client, server.directory)
 
-  const notices = await openNotices(server.client, server.directory)
-  const firstSave = notices.waitFor(conversation.sessionID, OBSERVER_SAVED)
   const asked = [await conversation.ask(OBJECTIVE)]
-  await firstSave
-  await notices.close()
+  await waitForObservations(conversation, server.client, conversation.sessionID, 1)
+  const prefix = await sessionMessages(server.client, conversation.sessionID)
+  const original = prefix.find((message) => message.type === "user")
+  if (!original) throw new Error("the first turn has no user message")
+  const prior = rangesOf(databasePath, conversation.sessionID)
+  expect(
+    prior.some((range) => range.allPagesRead && range.fromId === original.id && range.observations.length > 0),
+  ).toBe(true)
 
   await memoryFixture(server, {
     ...working,
@@ -70,17 +79,22 @@ test("a cut whose last stretch cannot be observed keeps the native summary inste
     compaction,
   })
   const failures = await openNotices(server.client, server.directory)
-  const failure = failures.waitForTurn(conversation.sessionID, OBSERVER_FAILED)
   asked.push(await conversation.ask(TAIL))
-  const failedNotice = await failure
-  await failures.close()
+  const beforeCut = await sessionMessages(server.client, conversation.sessionID)
+  const tail = beforeCut.findLast((message) => message.type === "user")
+  if (!tail) throw new Error("the later turn has no user message")
 
   const cut = await compactWithoutPrompts(server.client, conversation.sessionID)
+  const failedNotice = await failures.waitFor(conversation.sessionID, OBSERVER_FAILED)
+  await failures.close()
+  const fullyRead = rangesOf(databasePath, conversation.sessionID).filter((range) => range.allPagesRead)
+  const coverage = prefixCoverage(beforeCut, sourceRecordsOf(beforeCut).length, fullyRead)
+  expect(coverage.gaps.map((gap) => gap.messageId)).toContain(tail.id)
   console.info(
     "Fallback cut",
     JSON.stringify({ failedNotice, pluginType: cut.pluginType, summary: cut.summary.slice(0, 200) }),
   )
-  expect(typeof failedNotice === "string" || cut.summary.includes(TAIL_ID)).toBe(true)
+  expect(failedNotice).toContain(MISSING_PROVIDER)
   expect(cut.status).toBe("completed")
   expect(cut.pluginType).not.toBe(COMPACTION_DETAILS_TYPE)
   expect(cut.summary.trim().length).toBeGreaterThan(0)
