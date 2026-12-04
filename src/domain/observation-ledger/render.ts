@@ -27,6 +27,7 @@ import {
   PENDING_HEADING,
   SUMMARY_CLOSING,
   SUMMARY_LEAD,
+  TOOL_EVIDENCE_GUIDE,
   WORK_STATE_BULLET,
   WORK_STATE_HEADING,
   WORK_STATE_LEAD,
@@ -102,38 +103,30 @@ export function renderMemoryMap(vaults: MapVault[], budgetTokens: number): strin
   return [header.join("\n"), ...blocks].join("\n\n")
 }
 
-function hasWorkState(parts: SummaryParts, state: TaskState): boolean {
-  if (parts.workState) {
-    if (parts.workState.length > 0) return true
-  }
-  if (state.done.length > 0) return true
-  return state.verifications.length > 0
-}
-
-function introOf(parts: SummaryParts, journey: string, state: TaskState): string {
+function introOf(parts: SummaryParts, journey: string, state: TaskState, work: string): string {
   const bullets: string[] = []
   if (journey.length > 0) bullets.push(JOURNEY_BULLET)
   if (state.objective.length > 0) bullets.push(OBJECTIVE_BULLET)
   if (state.instructions.length > 0) bullets.push(INSTRUCTIONS_BULLET)
-  if (hasWorkState(parts, state)) bullets.push(WORK_STATE_BULLET)
+  if (work.length > 0) bullets.push(WORK_STATE_BULLET)
   if (state.artifacts.length > 0) bullets.push(ARTIFACTS_BULLET)
   if (state.pending.length > 0) bullets.push(PENDING_BULLET)
   if (parts.map.length > 0) bullets.push(MAP_BULLET)
   if (state.observations.length > 0) bullets.push(OBSERVATIONS_BULLET)
   if (parts.retained?.length) bullets.push(CONSOLIDATED_BULLET)
-  return [SUMMARY_LEAD, bullets.join("\n"), SUMMARY_CLOSING].join("\n\n")
+  let closing = SUMMARY_CLOSING
+  if (parts.observations.some(showsToolProvenance) || parts.retained?.some(showsToolProvenance))
+    closing += ` ${TOOL_EVIDENCE_GUIDE}`
+  return [SUMMARY_LEAD, bullets.join("\n"), closing].join("\n\n")
 }
 
 function showsToolProvenance(item: LedgerObservation): boolean {
-  if (item.provenance !== "tool") return false
-  if (typeof item.evidence !== "string") return false
-  if (typeof item.origin !== "string") return true
-  return item.origin === "unverified"
+  return item.provenance === "tool" && typeof item.evidence === "string"
 }
 
 function toolLine(item: LedgerObservation, evidence: string): string {
   const read = `${ORIGIN_MARKS.tool} ${evidence}`
-  if (item.content === evidence) return read
+  if (item.origin && item.origin !== "unverified") return `${read} (observer note: ${presentedContent(item)})`
   if (evidence.includes(item.content)) return read
   return `${read} (observer note, not certified: ${item.content})`
 }
@@ -146,6 +139,8 @@ function presentedLine(item: LedgerObservation): string {
 }
 
 function structuredLine(item: LedgerObservation): string {
+  if (item.provenance === "checkpoint" && item.origin === "user" && item.sourceId && isAnchoredUserOrder(item))
+    return `- ${effectiveContent(item)} [verified against this session's original user message ${item.sourceId} before compaction]`
   return `- ${presentedLine(item)}`
 }
 
@@ -169,21 +164,21 @@ function observationsSection(items: LedgerObservation[]): string {
   return `${OBSERVATIONS_HEADING}\n${items.map(observationLine).join("\n")}`
 }
 
-function addWorkLine(lines: string[], seen: Set<string>, line: string): void {
-  if (seen.has(line)) return
-  seen.add(line)
-  lines.push(line)
-}
-
 function workStateSection(parts: SummaryParts, state: TaskState): string {
-  const lines: string[] = []
-  const seen = new Set<string>()
+  const lines = new Set<string>()
+  const evidence = new Set<string>()
   if (parts.workState) {
-    for (const item of parts.workState) addWorkLine(lines, seen, `- ${item.text}`)
+    for (const item of parts.workState) lines.add(`- ${item.text}`)
   }
-  for (const item of state.done) addWorkLine(lines, seen, structuredLine(item))
-  for (const item of state.verifications) addWorkLine(lines, seen, structuredLine(item))
-  if (lines.length === 0) return ""
+  for (const item of [...state.done, ...state.verifications]) {
+    lines.add(structuredLine(item))
+    if (showsToolProvenance(item) && item.evidence) evidence.add(item.evidence)
+  }
+  for (const item of state.artifacts) {
+    if (!showsToolProvenance(item) || !item.evidence || evidence.has(item.evidence)) continue
+    lines.add(`- ${ORIGIN_MARKS.tool} ${item.evidence}`)
+  }
+  if (lines.size === 0) return ""
   return [WORK_STATE_HEADING, WORK_STATE_LEAD, ...lines].join("\n")
 }
 
@@ -215,5 +210,5 @@ export function renderCompactionSummary(parts: SummaryParts): string {
   const retained = retainedSection(parts.retained)
   if (retained.length > 0) sections.push(retained)
   if (sections.length === 0) return ""
-  return [introOf(parts, journey, state), ...sections].join("\n\n")
+  return [introOf(parts, journey, state, work), ...sections].join("\n\n")
 }

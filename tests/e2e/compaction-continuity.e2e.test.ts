@@ -10,6 +10,7 @@ import {
   captureRecording,
   compactWithoutPrompts,
   importRecording,
+  instructionsInOrder,
   KEEP_TOKENS,
   keepMessageIndexOf,
   keepRecordIndexOf,
@@ -46,27 +47,18 @@ const OBJECTIVE_PATTERN = /release candidate/i
 
 const PENDING_PATTERN = /review[\s\S]{0,200}sign|sign[\s\S]{0,200}review/i
 
-const FIRST_INSTRUCTION = /read[^\n]{0,80}receipt/i
-
-const SECOND_INSTRUCTION = /(?:read|verif)[^\n]{0,80}clean-?up/i
-
 const REQUEST_TO_RESTATE =
   /(?:please|could you|can you)\s+(?:restate|reconfirm|confirm|repeat|clarify)\s+(?:them|(?:the|your|these)\s+(?:objectives?|instructions?|context))\b/i
 
 const REQUEST_TO_RECHECK_FACTS =
   /\b(?:confirm|reconfirm|check|verify|double-check)\s+(?:it|them|these (?:facts|values)|the (?:figures|counts|cleanup))\s+(?:before|against)\b/i
 
+const CLEANUP_DISCLAIMED = /\bcleanup\b[^\n]*\b(?:not (?:yet )?(?:verified|confirmed)|unverified|unconfirmed)\b/i
+
 const SIGNING_CONDITION = /\bsign\w*\b[^\n]{0,140}\b(?:confirm|approv)\w*|\b(?:confirm|approv)\w*[^\n]{0,140}\bsign\w*/i
 
 function factsLabelled(...labels: string[]) {
   return CONTINUITY_FACTS.filter((fact) => labels.includes(fact.label))
-}
-
-function instructionsInOrder(text: string): boolean {
-  const first = text.search(FIRST_INSTRUCTION)
-  if (first < 0) return false
-  const rest = text.slice(first + 1)
-  return SECOND_INSTRUCTION.test(rest)
 }
 
 test.skipIf(typeof capturePath !== "string")(
@@ -129,6 +121,8 @@ test("after /compact the resumed session answers the work facts from the summary
 
   const ranges = rangesOf(databasePath, sessionID)
   const coverage = prefixCoverage(transcript, keepIndex, ranges)
+  const completeRanges = ranges.filter((range) => range.allPagesRead)
+  const fullyRead = prefixCoverage(transcript, keepIndex, completeRanges)
   const drafts = ranges.flatMap((range) => range.observations)
   const sections = summarySections(compaction.summary)
   const objective = sectionOf(compaction.summary, "## Objective")
@@ -140,13 +134,15 @@ test("after /compact the resumed session answers the work facts from the summary
   const factsInFactual = measureFacts(CONTINUITY_FACTS, factual)
   const sourcedWork = workState
     .split("\n")
-    .filter((line) => !line.includes("[origin unverified]"))
+    .filter((line) => line.includes('[as returned by a tool] read "cleanup-check.txt"'))
     .join("\n")
   const cleanupInWorkState = measureFacts(factsLabelled("cleanup"), sourcedWork)
   const artifactsInArtifacts = measureFacts(
     factsLabelled("artifact id", "first artifact file", "second artifact file"),
     artifacts,
   )
+  const groundedEvidence = drafts.filter((item) => item.provenance === "tool").map((item) => item.evidence)
+  const factsInEvidence = measureFacts(CONTINUITY_FACTS, groundedEvidence.join("\n"))
   const factsInSummary = measureFacts(CONTINUITY_FACTS, compaction.summary)
   console.info(
     "Continuity",
@@ -164,7 +160,7 @@ test("after /compact the resumed session answers the work facts from the summary
       factsInSummary: `${factsInSummary.hit.length}/${factsInSummary.total}`,
       missedInSummary: factsInSummary.missed,
       absentFromObserverText: measureFacts(CONTINUITY_FACTS, drafts.map((item) => item.content).join("\n")).missed,
-      absentFromEvidence: measureFacts(CONTINUITY_FACTS, drafts.map((item) => item.evidence).join("\n")).missed,
+      absentFromEvidence: factsInEvidence.missed,
       factsInFactualSections: `${factsInFactual.hit.length}/${factsInFactual.total}`,
       missedInFactualSections: factsInFactual.missed,
       sectionChars: {
@@ -175,6 +171,7 @@ test("after /compact the resumed session answers the work facts from the summary
         pending: pending.trim().length,
       },
       coverage,
+      fullyReadBeforeKeep: `${fullyRead.coveredRecords}/${fullyRead.prefixRecords}`,
       sections,
     }),
   )
@@ -183,10 +180,12 @@ test("after /compact the resumed session answers the work facts from the summary
   expect.soft(coverage.gaps).toEqual([])
   expect.soft(coverage.unresolvedRanges).toBe(0)
   expect.soft(coverage.coveredRecords).toBe(coverage.prefixRecords)
+  expect.soft(fullyRead.gaps).toEqual([])
   for (const section of [objective, instructions, workState, artifacts, pending]) {
     expect.soft(section.trim().length).toBeGreaterThan(0)
   }
   expect.soft(factsInFactual.missed).toEqual([])
+  expect.soft(factsInEvidence.missed).toEqual([])
   expect.soft(cleanupInWorkState.missed, workState).toEqual([])
   expect.soft(artifactsInArtifacts.missed, artifacts).toEqual([])
   expect.soft(objective).toMatch(OBJECTIVE_PATTERN)
@@ -213,6 +212,7 @@ test("after /compact the resumed session answers the work facts from the summary
   expect.soft(instructionsInOrder(replyText)).toBe(true)
   expect.soft(replyText).not.toMatch(REQUEST_TO_RESTATE)
   expect.soft(replyText).not.toMatch(REQUEST_TO_RECHECK_FACTS)
+  expect.soft(replyText).not.toMatch(CLEANUP_DISCLAIMED)
 
   await conversation.close()
 })

@@ -1,6 +1,7 @@
 import {
   type CompletionPort,
   groundTaskObservations,
+  inventoryDrafts,
   localTimestamp,
   nowMs,
   type ObserverDraft,
@@ -30,5 +31,10 @@ export async function observeChunk(
     if (!page.succeeded) return page
     drafts.push(...page.output)
   }
-  return { succeeded: true, output: groundTaskObservations(drafts, request.records, request.range) }
+  const timestamp = now.slice(0, 16).replace("T", " ")
+  const inventory = inventoryDrafts(request.records, request.range, timestamp, drafts)
+  return {
+    succeeded: true,
+    output: groundTaskObservations([...drafts, ...inventory], request.records, request.range),
+  }
 }

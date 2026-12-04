@@ -22,7 +22,9 @@ export const LedgerObservationSchema = Type.Object(
     sourceId: Type.Optional(Type.String({ minLength: 1 })),
     quote: Type.Optional(Type.String({ minLength: 1 })),
     evidence: Type.Optional(Type.String({ minLength: 1 })),
-    provenance: Type.Optional(Type.Literal("tool")),
+    provenance: Type.Optional(
+      Type.Union([Type.Literal("tool"), Type.Literal("checkpoint"), Type.Literal("checkpoint-update")]),
+    ),
     sourceIndex: Type.Optional(Type.Integer({ minimum: 0 })),
     quoteIndex: Type.Optional(Type.Integer({ minimum: 0 })),
   },
@@ -76,3 +78,20 @@ export const ObserverReplySchema = Type.Object(
 )
 
 export const CompactionDetailsSchema = Type.Object({ type: Type.Literal(COMPACTION_DETAILS_TYPE) })
+
+export const CheckpointObjectiveSchema = Type.Object(
+  {
+    sourceId: Type.String({ minLength: 1 }),
+    quote: Type.String({ minLength: 1 }),
+    evidence: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+)
+
+export const CheckpointStateSchema = Type.Object(
+  {
+    objectives: Type.Array(CheckpointObjectiveSchema),
+    updates: Type.Optional(Type.Array(CheckpointObjectiveSchema)),
+  },
+  { additionalProperties: false },
+)

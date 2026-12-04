@@ -9,7 +9,9 @@ import {
   observerSettings,
   startConversation,
   startOpencodeServer,
+  syntheticNotices,
   turnsWithoutObservations,
+  uiSessionTranscript,
 } from "#test-helpers"
 
 const BACKGROUND =
@@ -47,7 +49,8 @@ test("a compaction observes the messages before its boundary that no stretch had
   expect(unobserved.saved).toBe(0)
 
   const compaction = await compactWithoutPrompts(server.client, conversation.sessionID)
-  expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
+  const notices = syntheticNotices(await uiSessionTranscript(server.client, conversation.sessionID))
+  expect(compaction.summary.startsWith(SUMMARY_LEAD), notices.join("\n")).toBe(true)
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
   expect(compaction.summary).toContain("release.sh")
   expect(compaction.summary).toMatch(/Wednesday/i)

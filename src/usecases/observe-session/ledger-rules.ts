@@ -1,5 +1,7 @@
 export type {
   AttributionCheck,
+  CheckpointObjective,
+  CheckpointState,
   ChunkPlanRequest,
   ChunkRange,
   CompactionDueRequest,
@@ -29,15 +31,19 @@ export type {
   UserWordsCheck,
 } from "#src/services"
 export {
+  adjustCheckpointObservations,
   assignObservationIds,
   attributionChecks,
   awaitsVerification,
   CHARS_PER_TOKEN,
+  CheckpointStateSchema,
   COMPACTION_DETAILS_TYPE,
   CONSOLIDATED_TYPE,
   CONSOLIDATION_META_TYPE,
   CompactionDetailsSchema,
   ConsolidationMetaSchema,
+  checkpointAdjustmentOf,
+  checkpointStateOf,
   compactionDue,
   compactionRetryDue,
   consolidatedData,

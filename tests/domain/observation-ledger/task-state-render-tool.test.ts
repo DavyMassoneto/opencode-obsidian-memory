@@ -67,8 +67,33 @@ describe("tool provenance", () => {
     expect(section).toContain("bundle-alpha.tgz")
   })
 
-  it("does not let the tool provenance override an explicit rectification", () => {
-    const corrected: LedgerObservation = { ...read, origin: "material" }
+  it("records what a completed read returned even when the observer filed the result only as an artifact", () => {
+    const evidence = 'read "after-check.txt": Before: 315; After: 207'
+    const result: LedgerObservation = {
+      ...read,
+      category: "artifact",
+      content: "The observer inferred that an audit was performed.",
+      evidence,
+    }
+    const other = { ...result, id: "2026-10-26T13:41:01", content: "The observer also described a second audit." }
+    const summary = renderCompactionSummary({ journey: "", map: "", observations: [result, other], corrections: [] })
+
+    const work = sectionOf(summary, "## Work state")
+    expect(work.split(`[as returned by a tool] ${evidence}`)).toHaveLength(2)
+    expect(work).not.toContain("audit was performed")
+    expect(work).not.toContain("second audit")
+    expect(sectionOf(summary, "## Artifacts")).toContain(evidence)
+    expect(sectionOf(summary, "## Instructions")).toBe("")
+    expect(summary).toContain("- Work state:")
+  })
+
+  it("keeps the literal tool output separate from the observer note after its authorship is rectified", () => {
+    const corrected: LedgerObservation = {
+      ...read,
+      origin: "material",
+      evidence: 'read "audit.txt": Before: 213 | After: 122',
+      content: "The report described a completed cleanup; it was not a request.",
+    }
 
     const summary = renderCompactionSummary({
       journey: "",
@@ -78,7 +103,9 @@ describe("tool provenance", () => {
     })
 
     const work = sectionOf(summary, "## Work state")
-    expect(work).toContain("[not said by the user] cleanup reduced entries from 213 to 122.")
-    expect(summary).not.toContain("[as returned by a tool]")
+    expect(work).toContain('[as returned by a tool] read "audit.txt": Before: 213 | After: 122')
+    expect(work).toContain("[not said by the user] The report described a completed cleanup; it was not a request.")
+    expect(work).not.toContain("[as returned by a tool] The report described")
+    expect(sectionOf(summary, "## Instructions")).toBe("")
   })
 })

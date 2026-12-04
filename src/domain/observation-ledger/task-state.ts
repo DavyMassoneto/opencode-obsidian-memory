@@ -26,6 +26,7 @@ export function isProposalContent(content: string): boolean {
 }
 
 export function effectiveContent(item: LedgerObservation): string {
+  if (item.provenance === "checkpoint-update") return item.content
   if (!isActionable(item.category)) return item.content
   if (item.category === "pending" && isProposalContent(item.content)) return item.content
   if (!isActiveOrigin(item.origin)) return item.content

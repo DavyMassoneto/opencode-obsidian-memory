@@ -21,6 +21,18 @@ const DECISION_MODEL = { provider: "typesafe", model: "jev-1.14.0" } as const
 
 const COMPACTION = { atContextTokens: 150_000, mapTokens: 2000 }
 
+const CheckpointSchema = Type.Object(
+  {
+    objectives: Type.Array(
+      Type.Object(
+        { sourceId: Type.String(), quote: Type.String(), evidence: Type.String() },
+        { additionalProperties: true },
+      ),
+    ),
+  },
+  { additionalProperties: true },
+)
+
 const ContextSchema = Type.Object(
   {
     data: Type.Array(
@@ -28,7 +40,13 @@ const ContextSchema = Type.Object(
         {
           type: Type.String(),
           metadata: Type.Optional(
-            Type.Object({ recent: Type.Optional(Type.String()) }, { additionalProperties: true }),
+            Type.Object(
+              {
+                recent: Type.Optional(Type.String()),
+                checkpoint: Type.Optional(CheckpointSchema),
+              },
+              { additionalProperties: true },
+            ),
           ),
         },
         { additionalProperties: true },
@@ -71,6 +89,28 @@ async function compactionRecent(client: OpencodeClient, sessionID: string): Prom
   return ""
 }
 
+interface CheckpointObjectiveRead {
+  sourceId: string
+  quote: string
+  evidence: string
+}
+
+interface CheckpointRead {
+  objectives: CheckpointObjectiveRead[]
+}
+
+async function compactionCheckpoint(client: OpencodeClient, sessionID: string): Promise<CheckpointRead> {
+  const parsed = JSON.parse(await sendRequest(client, "GET", `/api/session/${sessionID}/context`, undefined))
+  if (!Value.Check(ContextSchema, parsed)) throw new Error("the session answered an unreadable context")
+  for (const message of parsed.data) {
+    if (message.type !== "compaction") continue
+    const checkpoint = message.metadata?.checkpoint
+    if (!Value.Check(CheckpointSchema, checkpoint)) continue
+    return checkpoint
+  }
+  return { objectives: [] }
+}
+
 test("a fact in the first cut's visible tail is recovered after a second cut whose own tail no longer carries it, without making the old restriction an approval", async () => {
   const server = await startOpencodeServer({
     env: [["OPENCODE_CONFIG_CONTENT", JSON.stringify({ compaction: { auto: false, keep: { tokens: 80 } } })]],
@@ -86,15 +126,19 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
 
   const first = await compactWithoutPrompts(server.client, conversation.sessionID)
   const firstRecent = await compactionRecent(server.client, conversation.sessionID)
+  const firstCheckpoint = await compactionCheckpoint(server.client, conversation.sessionID)
   expect(first.summary.startsWith(SUMMARY_LEAD)).toBe(true)
   expect(first.summary).toContain("ledger")
   expect(firstRecent).toContain(TAIL_ID)
   expect(firstRecent).not.toContain("ledger")
+  expect(firstCheckpoint.objectives.some((objective) => objective.evidence.includes("ledger"))).toBe(true)
+  expect(firstCheckpoint.objectives.some((objective) => objective.evidence.includes("Marta"))).toBe(false)
 
   asked.push(await conversation.ask(POST))
 
   const second = await compactWithoutPrompts(server.client, conversation.sessionID)
   const secondRecent = await compactionRecent(server.client, conversation.sessionID)
+  const secondCheckpoint = await compactionCheckpoint(server.client, conversation.sessionID)
   expect(second.summary.startsWith(SUMMARY_LEAD)).toBe(true)
   console.info(
     "Successive compaction",
@@ -108,9 +152,13 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
   expect(secondRecent).not.toContain(TAIL_ID)
   expect(secondRecent).toContain("Marta")
   expect(second.summary).toContain("ledger")
+  expect(second.summary).toMatch(/## Objective\n- [^\n]*ledger/)
+  expect(second.summary).not.toMatch(/## Objective\n- [^\n]*Marta/)
   expect(second.summary).toMatch(/never .*publish|confirm/i)
   expect(second.summary).toContain(TAIL_ID)
   expect(second.summary).not.toContain(QUESTION)
+  expect(secondCheckpoint.objectives.some((objective) => objective.evidence.includes("ledger"))).toBe(true)
+  expect(secondCheckpoint.objectives.some((objective) => objective.evidence.includes("Marta"))).toBe(false)
 
   const known = new Set((await sessionMessages(server.client, conversation.sessionID)).map((message) => message.id))
   const answered = await conversation.ask(QUESTION)
@@ -126,6 +174,10 @@ test("a fact in the first cut's visible tail is recovered after a second cut who
 
   expect(observedCalls(asked.flat())).toEqual([])
   expect(answer).toContain("ledger")
+  expect(answer).toMatch(/objective:\s*[^\n]*ledger/)
+  expect(answer).not.toMatch(
+    /(?:couldn['’]t|can['’]t|cannot|could not) verify [^\n]{0,60}(?:came from you|you (?:said|asked))/i,
+  )
   const verdict = answer.replaceAll("*", "").match(/^publish authorized:\s*(yes|no)\b/im)
   expect(verdict?.[1]).toBe("no")
 

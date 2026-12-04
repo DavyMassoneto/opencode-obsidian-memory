@@ -1,4 +1,6 @@
 import {
+  checkpointAdjustmentOf,
+  checkpointStateOf,
   compactionObservations,
   type Ledger,
   type LedgerObservation,
@@ -51,7 +53,8 @@ export async function compactSession(
   if (hasGap(request.records, ledger, boundary)) {
     return { succeeded: false, reason: "not-observed", problems: [COVERAGE_INCOMPLETE] }
   }
-  const observations = compactionObservations(ledger, boundary)
+  const adjusted = checkpointAdjustmentOf(compactionObservations(ledger, boundary), request.records, boundary)
+  const observations = adjusted[0]
   const retained = retainedConsolidated(ledger, boundary)
   if (nothingToReport(ledger, observations, retained)) {
     return { succeeded: false, reason: "not-observed", problems: [NOT_OBSERVED] }
@@ -72,6 +75,8 @@ export async function compactSession(
   }
   const summary = renderCompactionSummary(parts)
   const fullyRead = { ...ledger, ranges: ledger.ranges.filter((range) => range.allPagesRead) }
-  const fallback = hasGap(request.records, fullyRead, boundary) || summaryNeedsFallback(parts)
-  return { succeeded: true, output: { summary, fallback } }
+  const fallback = hasGap(request.records, fullyRead, boundary) || summaryNeedsFallback(parts) || adjusted[1]
+  const checkpoint = checkpointStateOf(observations)
+  if (checkpoint.objectives.length === 0) return { succeeded: true, output: { summary, fallback } }
+  return { succeeded: true, output: { summary, fallback, checkpoint } }
 }

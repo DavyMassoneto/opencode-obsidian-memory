@@ -1,5 +1,5 @@
 import type { NotifyLevel } from "#src/opencode/ui"
-import type { CycleSettings, MemoryOperationContext, SessionRecord } from "#src/usecases"
+import type { CheckpointState, CycleSettings, MemoryOperationContext, SessionRecord } from "#src/usecases"
 import {
   COMPACTION_DETAILS_TYPE,
   compactionDue,
@@ -9,6 +9,7 @@ import {
   nowMs,
   rawTokensSinceLastCompaction,
 } from "#src/usecases"
+import { saveCheckpoint } from "./checkpoint-store.ts"
 import {
   COMPACTION_DONE,
   COMPACTION_FAILED,
@@ -24,6 +25,19 @@ import type { CompactionDeps, CompactionEvent, CompactionRefusalFacts } from "./
 function refusalNotice(result: CompactionRefusalFacts): string {
   if (result.reason === "not-observed") return COMPACTION_FALLBACK
   return `${COMPACTION_NOT_DONE} ${result.problems.join("; ")}`
+}
+
+function compactionResult(
+  summary: string,
+  coveredThrough: string | null,
+  checkpoint: CheckpointState | undefined,
+): NonNullable<CompactionEvent["result"]> {
+  if (typeof coveredThrough !== "string") {
+    if (checkpoint) return { summary, metadata: { type: COMPACTION_DETAILS_TYPE, checkpoint } }
+    return { summary, metadata: { type: COMPACTION_DETAILS_TYPE } }
+  }
+  if (checkpoint) return { summary, metadata: { type: COMPACTION_DETAILS_TYPE, coveredThrough, checkpoint } }
+  return { summary, metadata: { type: COMPACTION_DETAILS_TYPE, coveredThrough } }
 }
 
 export class CompactionRuntime {
@@ -122,14 +136,9 @@ export class CompactionRuntime {
     if (result.output.fallback) return
     this.#failedAt.delete(sessionID)
     const coveredThrough = snapshotCoveredThrough(event.messages)
-    if (typeof coveredThrough !== "string") {
-      event.result = { summary: result.output.summary, metadata: { type: COMPACTION_DETAILS_TYPE } }
-      return
-    }
-    event.result = {
-      summary: result.output.summary,
-      metadata: { type: COMPACTION_DETAILS_TYPE, coveredThrough },
-    }
+    const { summary, checkpoint } = result.output
+    if (checkpoint) await saveCheckpoint(this.#deps.domain.storage, sessionID, summary, checkpoint)
+    event.result = compactionResult(summary, coveredThrough, checkpoint)
   }
 
   async #confirm(sessionID: string, expected: string, actual: string): Promise<void> {

@@ -81,6 +81,8 @@ export const SUMMARY_CLOSING =
   "A user instruction quoted with its original sentence is already proven against that message: do not ask the user to confirm or reconstruct it, and read approval only within its original scope and conditions. " +
   "Work state and artifacts record what was executed or read; they are not requests from the user and do not need the user's confirmation."
 
+export const TOOL_EVIDENCE_GUIDE = `${ORIGIN_MARKS.tool} quotes the tool result. A page ending is not a truncated tool call; use the quoted output over a conflicting observer note about what was visible. If the user asked you to check a file, its recorded read is that completed check. Give the result and name the file, without claiming to have run a different test.`
+
 export const JOURNEY_HEADING = "## Journey"
 
 export const OBJECTIVE_HEADING = "## Objective"

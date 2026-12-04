@@ -2,8 +2,9 @@ import { Schema } from "effect"
 
 import { MEMORY_ADD_TOOL_NAME, MemoryAddInput, SavedNoteSchema } from "#src/opencode/memory-add"
 import { MEMORY_NOTICE_METADATA_KEY, MEMORY_NOTICE_METADATA_VALUE } from "#src/opencode/ui/constants"
-import type { MessageRecord, RecordPart, SavedNote, SessionRecord } from "#src/usecases"
+import type { CheckpointState, MessageRecord, RecordPart, SavedNote, SessionRecord } from "#src/usecases"
 import { displayNotePath, localTimestamp, textTokens } from "#src/usecases"
+import { checkpointRecords } from "./checkpoint-records.ts"
 import { ExecutedCallsSchema } from "./schemas.ts"
 import type { TranscriptMessage } from "./types.ts"
 
@@ -109,7 +110,9 @@ function toolRecords(message: TranscriptMessage, localTime: string): SessionReco
     if (part.name === MEMORY_ADD_TOOL_NAME && Schema.is(SavedNoteSchema)(metadata)) {
       saved = { vault: metadata.vault, path: metadata.path }
     }
-    records.push(messageRecord(id, "toolResult", part.name, localTime, parts, saved))
+    const record = messageRecord(id, "toolResult", part.name, localTime, parts, saved)
+    if (part.name === "read" && typeof part.state.input.path === "string") record.readPath = part.state.input.path
+    records.push(record)
   }
   return records
 }
@@ -128,35 +131,6 @@ function hasOnlyText(message: TranscriptMessage): boolean {
   return !message.content.some((part) => part.type === "tool")
 }
 
-function checkpointRecords(message: TranscriptMessage): SessionRecord[] {
-  if (message.type !== "compaction") return []
-  if (message.status !== "completed") return []
-  if (message.native) return []
-  const localTime = localTimestamp(message.time.created)
-  const records: SessionRecord[] = []
-  if (message.summary.length > 0) {
-    records.push({
-      kind: "branch-summary",
-      id: `${message.id}:summary`,
-      localTime,
-      tokens: 0,
-      text: message.summary,
-    })
-  }
-  const recent = message.metadata?.recent
-  if (typeof recent === "string" && recent.length > 0) {
-    records.push({
-      kind: "custom-message",
-      id: `${message.id}:recent`,
-      customType: "recent-context",
-      localTime,
-      tokens: 0,
-      text: recent,
-    })
-  }
-  return records
-}
-
 function compactionRecordOf(message: TranscriptMessage): SessionRecord | null {
   if (message.type !== "compaction") return null
   if (message.status !== "completed") return null
@@ -173,17 +147,25 @@ function otherRecords(message: TranscriptMessage): SessionRecord[] {
   return [otherRecord(message.id)]
 }
 
-function leadingCompactionRecords(message: TranscriptMessage, index: number): SessionRecord[] | null {
+function leadingCompactionRecords(
+  message: TranscriptMessage,
+  index: number,
+  checkpoint: CheckpointState | undefined,
+): SessionRecord[] | null {
   if (index !== 0) return null
   if (message.type !== "compaction") return null
-  const records = checkpointRecords(message)
+  const records = checkpointRecords(message, checkpoint)
   const compaction = compactionRecordOf(message)
   if (compaction) records.push(compaction)
   else records.push(otherRecord(message.id))
   return records
 }
 
-export function recordsOf(messages: readonly TranscriptMessage[], kept: readonly SessionRecord[]): SessionRecord[] {
+export function recordsOf(
+  messages: readonly TranscriptMessage[],
+  kept: readonly SessionRecord[],
+  checkpoint?: CheckpointState,
+): SessionRecord[] {
   const records: SessionRecord[] = []
   let afterOwnNotice = false
   for (const [index, message] of messages.entries()) {
@@ -205,7 +187,7 @@ export function recordsOf(messages: readonly TranscriptMessage[], kept: readonly
       else records.push(...assistantRecords(message))
       continue
     }
-    const leading = leadingCompactionRecords(message, index)
+    const leading = leadingCompactionRecords(message, index, checkpoint)
     if (leading) {
       records.push(...leading)
       continue

@@ -63,12 +63,14 @@ describe("observerTextPages", () => {
   it("every part of an oversized tool result reaches the observer, under its original identity and in order", () => {
     const output = `${"compiler output\n".repeat(12)}Built dist/Orchid-9.4.zip; verified checksum 97FCB.`
     const records = [toolResultRecord("m#call", "shell", output, 60)]
-    const header = "[Source entry id: m#call]\n[Tool result for shell @ 2026-10-26 13:35]: "
     const pages = observerTextPages(records, { fromId: "m#call", coversUpToId: "m#call" }, 24)
 
     expect(pages.length).toBeGreaterThan(1)
-    expect(pages.every((page) => page.startsWith(header))).toBe(true)
-    const bodies = pages.map((page) => page.slice(header.length))
+    const bodies = pages.map((page, index) => {
+      const header = `[Source entry id: m#call]\n[Source page ${index + 1} of ${pages.length}]\n[Tool result for shell @ 2026-10-26 13:35]: `
+      expect(page.startsWith(header)).toBe(true)
+      return page.slice(header.length)
+    })
     expect(bodies.every((body) => body.length > 0 && body.length <= 96)).toBe(true)
     expect(bodies.join("")).toBe(output)
     expect(pages.at(-1)).toContain("dist/Orchid-9.4.zip")
@@ -80,6 +82,14 @@ describe("observerTextPages", () => {
     const bodies = pages.map((page) => page.split("]: ").at(-1))
     expect(bodies.join("")).toBe(text)
     expect(bodies.every((body) => body?.isWellFormed())).toBe(true)
+  })
+
+  it("keeps a verification sentence on one page when the word boundary would divide its count from the outcome", () => {
+    const result = "All 312 integration checks finished with no failures. "
+    const text = `The project stores each result at checks/run.log. ${result}Next, notify the owner.`
+    const pages = observerTextPages([userRecord("m", text, 35)], { fromId: "m", coversUpToId: "m" }, 19)
+    expect(pages.some((page) => page.includes(result.trim()))).toBe(true)
+    expect(pages.map((page) => page.slice(page.indexOf("]: ") + 3)).join("")).toBe(text)
   })
 
   it("only the entries inside the range are rendered, and empty bodies are skipped", () => {

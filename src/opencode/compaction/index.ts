@@ -1,3 +1,4 @@
+export * from "./checkpoint-store.ts"
 export * from "./constants.ts"
 export * from "./runtime.ts"
 export * from "./schemas.ts"

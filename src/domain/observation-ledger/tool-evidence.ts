@@ -69,3 +69,78 @@ export function inventoryExcerpt(text: string, quote: string): string {
   includeNeighbors(neighboringFields(lines, cited, citedLine, -1), chosen, seen, "before")
   return chosen.join(FIELD_SEPARATOR)
 }
+
+function fieldKey(line: string): string {
+  const body = fieldBody(line)
+  const separator = body.indexOf(": ")
+  return body.slice(0, separator).trim()
+}
+
+function joinedLength(run: string[], line: string): number {
+  if (run.length === 0) return line.length
+  return run.join(FIELD_SEPARATOR).length + FIELD_SEPARATOR.length + line.length
+}
+
+function flushRun(run: string[], blocks: string[], allowSingle: boolean): void {
+  if (run.length >= 2 || (allowSingle && run.length === 1)) blocks.push(run.join(FIELD_SEPARATOR))
+  run.length = 0
+}
+
+function skipRepeatedRun(lines: string[], index: number): number {
+  let cursor = index + 1
+  while (cursor + 1 < lines.length) {
+    const current = lines[cursor]
+    const next = lines[cursor + 1]
+    if (typeof current !== "string" || typeof next !== "string") break
+    if (!differsOnlyByDigits(current, next)) break
+    cursor += 1
+  }
+  return cursor + 1
+}
+
+function appendField(run: string[], keys: Set<string>, line: string, blocks: string[], continuation: boolean): boolean {
+  const key = fieldKey(line)
+  if (keys.has(key)) {
+    flushRun(run, blocks, continuation)
+    keys.clear()
+  }
+  let split = false
+  if (run.length >= EXCERPT_FIELDS || joinedLength(run, line) > EXCERPT_CHARS) {
+    flushRun(run, blocks, continuation)
+    keys.clear()
+    split = true
+  }
+  run.push(line)
+  keys.add(key)
+  return split
+}
+
+export function inventoryBlocks(text: string): string[] {
+  const lines = text.split("\n").map((line) => spacedEvenly(line))
+  const blocks: string[] = []
+  const run: string[] = []
+  const keys = new Set<string>()
+  let continuation = false
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index]
+    if (typeof line !== "string" || !isInventoryLine(line)) {
+      flushRun(run, blocks, continuation)
+      keys.clear()
+      continuation = false
+      index += 1
+      continue
+    }
+    if (repeatsAt(lines, index, 1)) {
+      flushRun(run, blocks, continuation)
+      keys.clear()
+      continuation = false
+      index = skipRepeatedRun(lines, index)
+      continue
+    }
+    continuation = appendField(run, keys, line, blocks, continuation)
+    index += 1
+  }
+  flushRun(run, blocks, continuation)
+  return blocks
+}

@@ -19,6 +19,7 @@ function labelOf(record: SourceRecord): string {
   if (record.role === "user") return "User"
   if (record.role === "assistant") return "Assistant"
   if (record.role === "bashExecution") return "Shell command"
+  if (record.role === "toolResult" && record.readPath) return `Tool result for read ${JSON.stringify(record.readPath)}`
   if (record.toolName) return `Tool result for ${record.toolName}`
   return "Tool result"
 }
@@ -37,6 +38,8 @@ function endOfPart(body: string, start: number, maxChars: number): number {
   const window = body.slice(start, end)
   const line = window.lastIndexOf("\n")
   if (line >= 0) return start + line + 1
+  const sentence = Math.max(window.lastIndexOf(". "), window.lastIndexOf("! "), window.lastIndexOf("? "))
+  if (sentence >= 0) return start + sentence + 2
   const space = window.lastIndexOf(" ")
   if (space >= 0) return start + space + 1
   const last = body.charCodeAt(end - 1)
@@ -46,12 +49,18 @@ function endOfPart(body: string, start: number, maxChars: number): number {
 
 function* blocksOf(record: SourceRecord, maxChars: number): Generator<string> {
   const body = recordText(record)
-  const header = `[Source entry id: ${record.id}]\n[${labelOf(record)} @ ${minuteOf(record.localTime)}]: `
+  const role = `[${labelOf(record)} @ ${minuteOf(record.localTime)}]: `
+  const parts: string[] = []
   let start = 0
   while (start < body.length) {
     const end = endOfPart(body, start, maxChars)
-    yield header + body.slice(start, end)
+    parts.push(body.slice(start, end))
     start = end
+  }
+  for (const [index, part] of parts.entries()) {
+    let header = `[Source entry id: ${record.id}]\n`
+    if (parts.length > 1) header += `[Source page ${index + 1} of ${parts.length}]\n`
+    yield header + role + part
   }
 }
 

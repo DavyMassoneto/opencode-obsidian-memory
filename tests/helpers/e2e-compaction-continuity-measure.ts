@@ -48,6 +48,7 @@ interface SummarySections {
 
 const RecordedEnvelopeSchema = Type.Object({
   type: Type.Literal("observations"),
+  allPagesRead: Type.Optional(Type.Literal(true)),
   data: ObservationsRecordedSchema,
 })
 
@@ -92,20 +93,32 @@ export function serializedFrom(messages: readonly SessionMessage[], from: number
     .join("\n")
 }
 
-export function rangesOf(databasePath: string, sessionID: string): ObservationsRecorded[] {
-  const store = MemoryStore.open(databasePath, sessionID)
+interface RecordedRange extends ObservationsRecorded {
+  allPagesRead?: true
+}
+
+export function rangesOf(databasePath: string, sessionID: string): RecordedRange[] {
+  const store = MemoryStore.openForPlugin(databasePath, "opencode-obsidian-memory")
   try {
-    const ranges: ObservationsRecorded[] = []
+    const ranges: RecordedRange[] = []
     for (const row of store.values(sessionID)) {
       if (row.type !== "observations") continue
       const parsed = JSON.parse(row.value)
       if (!Value.Check(RecordedEnvelopeSchema, parsed)) continue
-      ranges.push(parsed.data)
+      const range: RecordedRange = parsed.data
+      if (parsed.allPagesRead) range.allPagesRead = parsed.allPagesRead
+      ranges.push(range)
     }
     return ranges
   } finally {
     store.close()
   }
+}
+
+export function instructionsInOrder(text: string): boolean {
+  const first = text.search(/read[^\n]{0,80}receipt/i)
+  if (first < 0) return false
+  return /(?:read|verif)[^\n]{0,80}clean-?up/i.test(text.slice(first + 1))
 }
 
 export function prefixCoverage(

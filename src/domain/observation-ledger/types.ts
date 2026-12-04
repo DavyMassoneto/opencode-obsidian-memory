@@ -13,6 +13,8 @@ import type {
   WorkStateItemSchema,
 } from "#src/domain/observation-ledger/origin"
 import type {
+  CheckpointObjectiveSchema,
+  CheckpointStateSchema,
   JourneyReplySchema,
   LedgerObservationSchema,
   ObservationsConsolidatedSchema,
@@ -24,6 +26,8 @@ import type {
 export type WorkStateItem = Static<typeof WorkStateItemSchema>
 export type WorkStateChange = Static<typeof WorkStateChangeSchema>
 export type JourneyReply = Static<typeof JourneyReplySchema>
+export type CheckpointObjective = Static<typeof CheckpointObjectiveSchema>
+export type CheckpointState = Static<typeof CheckpointStateSchema>
 
 export type StoredObservation = Static<typeof LedgerObservationSchema>
 
@@ -64,6 +68,7 @@ export interface MessageRecord {
   id: string
   role: "user" | "assistant" | "toolResult" | "bashExecution"
   toolName: string | null
+  readPath?: string
   localTime: string | null
   tokens: number
   parts: RecordPart[]
@@ -109,6 +114,7 @@ export interface CompactionRecord {
 export interface OtherRecord {
   kind: "other"
   id: string
+  checkpoint?: CheckpointState
 }
 
 export interface CoveredRange {

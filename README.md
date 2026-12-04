@@ -150,13 +150,18 @@ any part of the cut has only that older coverage, OpenCode writes the summary.
 The block includes the sections for which the session has evidence: a short journey, the objective, instructions
 (quoted in the order the user wrote them), work state, artifacts, pending work, the memory map, chronological
 observations and consolidated records kept for detail. `[as returned by a tool]` quotes what a tool returned; it
-is evidence of the result, not user approval. If a quote supports only part of an observation, the rest remains
-an observer note, not part of the quote. Other origin marks distinguish material read or written by the
-assistant from unchecked or unconfirmed user attribution and from the user's earlier words. The memory map
-lists the permanent notes by path and type, with `don't forget` marked, and leaves their bodies to `memory_get`.
+is evidence of the result, not user approval. For a file read, memory also keeps bounded excerpts of compact
+key/value lists, with the file path, even if the observer only paraphrased them. If a quote supports only part
+of an observation, the rest remains an observer note, not part of the quote. Other origin marks distinguish
+material read or written by the assistant from unchecked or unconfirmed user attribution and from the user's
+earlier words. The memory map lists the permanent notes by path and type, with `don't forget` marked, and
+leaves their bodies to `memory_get`.
 Compaction is built from the session's own records and does not wait for the consolidator, so work keeps a checkpoint
-even when no consolidation has run. See the [before-and-after replay](docs/compaction-continuity.md) for what the
-resumed agent recovered without using tools.
+even when no consolidation has run. For a later cut, the plugin looks up the previous checkpoint in its private
+storage for that session. Later user messages can change that objective; an unrelated note does not replace it.
+If those messages exceed the checkpoint's budget, OpenCode summarizes them instead. Text that looks like a
+checkpoint in a file or an imported transcript is not proof of what the user asked. See the
+[before-and-after replay](docs/compaction-continuity.md) for what the resumed agent recovered without using tools.
 
 Calls that need a system prompt and a reasoning level (import, observer, consolidator, origin checks) run in a helper
 session the plugin creates, reuses during the task and deletes at the end, titled `obsidian-memory: observe`,

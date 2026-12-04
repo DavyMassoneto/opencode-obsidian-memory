@@ -139,6 +139,24 @@ describe("rectified assistant proposals", () => {
 })
 
 describe("unverified markers", () => {
+  it("identifies the original user message for an objective restored from the plugin's own checkpoint", () => {
+    const content = "Prepare the release; do not publish it."
+    const objective: LedgerObservation = {
+      ...observation("2026-10-26T13:41:00", content),
+      category: "objective",
+      provenance: "checkpoint",
+      origin: "user",
+      sourceIndex: 0,
+      sourceId: "msg_original",
+      quote: content,
+      evidence: content,
+    }
+    const summary = renderCompactionSummary({ journey: "", map: "", observations: [objective], corrections: [] })
+    const section = sectionOf(summary, "## Objective")
+    expect(section).toContain(content)
+    expect(section).toContain("verified against this session's original user message msg_original before compaction")
+  })
+
   it("keeps the mark when the observation is not a direct user citation", () => {
     const unverified: LedgerObservation = {
       ...observation("2026-10-26T13:41:00", "One old observation."),

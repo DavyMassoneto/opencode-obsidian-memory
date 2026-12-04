@@ -97,7 +97,9 @@ function toolOutput(record: SourceRecord): string {
 function toolEvidence(draft: ObserverDraft, record: SourceRecord): string {
   if (!isFactualCategory(draft.category)) return ""
   if (typeof draft.quote !== "string") return ""
-  return inventoryExcerpt(toolOutput(record), draft.quote)
+  const excerpt = inventoryExcerpt(toolOutput(record), draft.quote)
+  if (!excerpt || record.kind !== "message" || !record.readPath) return excerpt
+  return `read ${JSON.stringify(record.readPath)}: ${excerpt}`
 }
 
 function stripDraft(draft: ObserverDraft): GroundedDraft {

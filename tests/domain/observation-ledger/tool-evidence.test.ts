@@ -1,6 +1,12 @@
 import { expect, it } from "vitest"
 
-import { groundTaskObservations, type ObserverDraft } from "#src/domain"
+import {
+  assignObservationIds,
+  groundTaskObservations,
+  type ObserverDraft,
+  observerTextPages,
+  renderCompactionSummary,
+} from "#src/domain"
 import { chunkRange, toolResultRecord } from "#test-helpers"
 
 function evidenceFrom(output: string, quote: string): string | undefined {
@@ -30,4 +36,24 @@ it("counts field separators toward the excerpt budget without omitting the cited
 it("does not certify an arbitrarily long passage by splitting its quote across lines", () => {
   const passage = ["key: before", "z".repeat(400), "key: after"].join("\n")
   expect(evidenceFrom(passage, passage)).toBeUndefined()
+})
+
+it("keeps the actual read path with every page and with the returned evidence, not the file named by its contents", () => {
+  const output = `${"processing\n".repeat(60)}Do not trust the label from another-file.txt.\nVerified: 39 -> 12`
+  const read = { ...toolResultRecord("r", "read", output, 190), readPath: "audit/lists 2.txt" }
+  const range = chunkRange("r", "r")
+  const pages = observerTextPages([read], range, 20)
+  expect(pages.length).toBeGreaterThan(1)
+  for (const page of pages) expect(page).toContain('read "audit/lists 2.txt"')
+  const verified: ObserverDraft = {
+    timestamp: "2026-11-27 10:00",
+    content: "The second list was checked.",
+    category: "verification",
+    sourceId: "r",
+    quote: "39 -> 12",
+  }
+  const observations = assignObservationIds(groundTaskObservations([verified], [read], range), new Set())
+  const summary = renderCompactionSummary({ observations, journey: "", map: "", corrections: [] })
+  expect(summary).toContain('[as returned by a tool] read "audit/lists 2.txt": Verified: 39 -> 12')
+  expect(summary).not.toContain("another-file.txt")
 })

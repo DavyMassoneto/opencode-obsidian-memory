@@ -1,3 +1,4 @@
+import { savedCheckpoint } from "#src/opencode/compaction"
 import type { CycleStore } from "#src/opencode/cycle-store"
 import type {
   ChatModelReference,
@@ -43,7 +44,8 @@ export class ObservationRuntime {
   async recordsOf(sessionID: string, frozen?: readonly TranscriptMessage[]): Promise<SessionRecord[]> {
     let messages = frozen
     if (!messages) messages = await this.#deps.domain.session.context({ sessionID })
-    return recordsOf(messages, await this.#store.records(sessionID))
+    const checkpoint = await savedCheckpoint(this.#deps.domain.storage, sessionID, messages[0])
+    return recordsOf(messages, await this.#store.records(sessionID), checkpoint)
   }
 
   async #tick(sessionID: string): Promise<readonly string[]> {

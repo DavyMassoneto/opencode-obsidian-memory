@@ -15,16 +15,16 @@ count as a pass.
 
 Both the plugin summary and the resumed answer contained **6 of 11** values: the fork, branch, PR, build run ID and
 both versions. Both missed the workflow path, artifact ID, both artifact filenames and the cleanup from 213 to 122
-entries. The checkpoint had 11 observation lines and no objective, instructions, work-state, artifacts or pending
-section. The answer reconstructed the instructions and next step, but gave the *input receipt filenames* as the
-release artifacts. In a second replay it again recovered only 6/11, reported the artifacts as “not recorded”
-and asked the user to confirm the instructions and facts against the earlier messages.
+entries. The checkpoint had no objective, instructions, work-state, artifacts or pending section. One answer
+reconstructed the instructions and next step but gave the *input receipt filenames* as the release artifacts.
+In the comparison with the final test, the model instead reported the artifacts as “not recorded in my notes”
+and asked the user to confirm the instructions and facts against the original messages.
 
 OpenCode kept the conversation from `msg_24020cc5e0013KHUceKZseFZSA`. The plugin's predicted boundary was a
 different message. On this particular replay all four source records before the host boundary were inside an
 observed range. In 0.1.2 the observer received only the first 6,000 characters of each long result at this setting.
 The workflow, artifact names and cleanup check came after that limit: a recorded range did not mean the observer
-had seen the whole result.
+had seen the whole result. None of the four source records had a stored indication that every page was read.
 
 The separate [storage scenario](../tests/e2e/observation-storage.e2e.test.ts) exercised a session with 120 existing
 ledger entries. The unpatched plugin overwrote `cycle/000101` instead of appending beyond the last entry. Neither
@@ -36,19 +36,32 @@ measurement identifies the exact cause of the two historical gaps reported in th
 | --- | ---: | ---: |
 | Expected values in the retained tail | 0/11 | 0/11 |
 | Expected values in the summary | 6/11 | 11/11 |
+| Expected values backed by stored literal tool evidence | 0/11 | 11/11 |
 | Expected values in the answer without tools | 6/11 | 11/11 |
-| Source records covered before `keepID` | 4/4 | 4/4 |
+| Source records whose IDs fall in an observed range before `keepID` | 4/4 | 4/4 |
+| Source records in ranges marked fully read before `keepID` | 0/4 | 4/4 |
 
 The resumed agent named `.github/workflows/release-ledger-candidate.yml`, `bundle-kiwi-81`,
 `bundle-kiwi-81.tgz` and `bundle-kiwi-81.sig`, and reported that the cleanup went from 213 entries to 122.
+The **Work state** section attributed those counts to `cleanup-check.txt`; none of the 11 values appeared in
+the 1,105-character retained tail.
+Each page of a long `read` result keeps the file path from the tool call and its page number. Both reads in this
+recording span two pages; page 1 ending does not mean the original read stopped there.
+Checking whether the user said something does not erase a file's literal output: the checkpoint keeps the
+tool excerpt separate from the observer's description and its attribution.
 It recalled which receipt to read first and which check to run second, the open PR, and the pending review
 and signing step. It did not ask the user to reconstruct the instructions or reconfirm the cleanup; signing
-still required confirmation. The independent storage replay also preserved every preexisting key and appended
-the new observation *after* the last page.
+still required confirmation. The cleanup check in this recording was a read of the saved result, not a second
+execution of the deletion or a fresh count. The independent storage replay also preserved every preexisting
+key and appended the new observation *after* the last page.
 
 In the [successive-cuts scenario](../tests/e2e/compaction-successive.e2e.test.ts), the build run ID was in the
-first cut's retained tail but not in the second's. It was still in the second summary. Asked separately whether
+first cut's retained tail but not in the second's. It was still in the second summary. A carried objective
+names the original user message the plugin verified before the first cut. Asked separately whether
 the user had already authorized publication, the resumed agent answered **no** and stated the release objective.
+In the [objective-change scenario](../tests/e2e/compaction-objective-switch.e2e.test.ts), the user explicitly
+stopped the Ledger release and switched to Atlas. Neither the new name nor the stop instruction was in the
+second tail. The resumed agent named **Atlas** as current and **Ledger** as replaced, without calling tools.
 
 The [fallback scenario](../tests/e2e/compaction-fallback.e2e.test.ts) makes the observer unavailable after the
 first successful save. Instead of publishing a partial checkpoint, the plugin leaves the cut to OpenCode. On
@@ -59,8 +72,13 @@ summary, and the resumed agent could name the build ID without tools.
 
 ## Reproduce
 
+With the fix, `npm run validate` passed lint, TypeScript, the offline suite (2,301 passed, 52 skipped) and the
+GUI build. The live tests below run separately.
+
 ```sh
 npm run test:e2e -- tests/e2e/compaction-continuity.e2e.test.ts -t 'after /compact'
+npm run test:e2e -- tests/e2e/compaction-successive.e2e.test.ts tests/e2e/compaction-objective-switch.e2e.test.ts
+npm run test:e2e -- tests/e2e/compaction-fallback.e2e.test.ts
 npm run test:e2e -- tests/e2e/observation-storage.e2e.test.ts
 ```
 
