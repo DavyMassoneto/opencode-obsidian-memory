@@ -1,5 +1,5 @@
-import type { ChunkRange, MemoryConfig, ObserveStepResult, SessionRecord } from "#src/services"
-import type { Succeeded } from "#src/shared"
+import type { ChunkRange, GroundedDraft, MemoryConfig, ObserveStepResult, SessionRecord } from "#src/services"
+import type { Failed, Succeeded } from "#src/shared"
 import type { MemoryResolutionRefusal } from "#src/usecases/resolve-memory"
 
 export interface CycleSettings {
@@ -16,4 +16,7 @@ export interface ObserveChunkRequest {
   range: ChunkRange
 }
 
-export type ObserveChunkResult = ObserveStepResult | MemoryResolutionRefusal
+export type ObserveChunkResult =
+  | Succeeded<GroundedDraft[]>
+  | Extract<ObserveStepResult, Failed>
+  | MemoryResolutionRefusal

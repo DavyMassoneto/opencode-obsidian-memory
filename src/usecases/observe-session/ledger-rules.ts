@@ -9,6 +9,7 @@ export type {
   CoveredRange,
   CycleCompanion,
   FailedChunk,
+  GroundedDraft,
   Ledger,
   LedgerObservation,
   MapNote,

@@ -5,7 +5,6 @@ import {
   compactionDue,
   compactionRetryDue,
   compactSession,
-  keptMessageId,
   localTimestamp,
   nowMs,
   rawTokensSinceLastCompaction,
@@ -18,9 +17,9 @@ import {
   COMPACTION_NOT_DONE,
   COMPACTION_STARTED,
 } from "./constants.ts"
+import { snapshotCoveredThrough, snapshotMatches } from "./snapshot.ts"
 import { BoundaryStore } from "./store.ts"
 import type { CompactionDeps, CompactionEvent, CompactionRefusalFacts } from "./types.ts"
-import { previousKeptRecentOf, windowEntriesOf } from "./window.ts"
 
 function refusalNotice(result: CompactionRefusalFacts): string {
   if (result.reason === "not-observed") return COMPACTION_FALLBACK
@@ -56,11 +55,19 @@ export class CompactionRuntime {
     }
   }
 
-  ended(sessionID: string, keepID: string | undefined, boundary: string | undefined): void {
+  ended(
+    sessionID: string,
+    keepID: string | undefined,
+    boundary: string | undefined,
+    coveredThrough: string | undefined,
+  ): void {
     this.#compacting.delete(sessionID)
     if (typeof keepID !== "string") return
-    if (typeof boundary !== "string") return
-    void this.#confirm(sessionID, boundary, keepID)
+    if (typeof boundary === "string") {
+      void this.#confirm(sessionID, boundary, keepID)
+      return
+    }
+    if (typeof coveredThrough === "string") void this.#notify(sessionID, COMPACTION_DONE, "info")
   }
 
   failed(sessionID: string): void {
@@ -99,25 +106,29 @@ export class CompactionRuntime {
   async #build(event: CompactionEvent): Promise<void> {
     const sessionID = event.sessionID
     const messages = await this.#deps.domain.session.context({ sessionID })
-    const keepTokens = await this.#deps.keepTokens()
-    const keepID = keptMessageId(windowEntriesOf(messages), keepTokens, previousKeptRecentOf(messages))
-    if (typeof keepID === "string") {
-      const problems = await this.#deps.observeBeforeCut(sessionID, keepID, this.#controller.signal)
-      if (problems.length > 0) return
-    }
+    if (!snapshotMatches(event.messages, messages)) return
+    const problems = await this.#deps.observeBeforeCut(sessionID, null, this.#controller.signal, messages)
+    if (problems.length > 0) return
+    if (this.#controller.signal.aborted) return
     const operation = this.#operation(sessionID)
     if (!operation) return
-    const records = await this.#deps.records(sessionID)
-    const result = await compactSession({ records, keepID }, operation)
+    const records = await this.#deps.records(sessionID, messages)
+    const result = await compactSession({ records, keepID: null }, operation)
     if (!result.succeeded) {
       this.#failedAt.set(sessionID, rawTokensSinceLastCompaction(records))
       await this.#quiet(sessionID, refusalNotice(result))
       return
     }
+    if (result.output.fallback) return
     this.#failedAt.delete(sessionID)
+    const coveredThrough = snapshotCoveredThrough(event.messages)
+    if (typeof coveredThrough !== "string") {
+      event.result = { summary: result.output.summary, metadata: { type: COMPACTION_DETAILS_TYPE } }
+      return
+    }
     event.result = {
       summary: result.output.summary,
-      metadata: { type: COMPACTION_DETAILS_TYPE, boundary: keepID },
+      metadata: { type: COMPACTION_DETAILS_TYPE, coveredThrough },
     }
   }
 

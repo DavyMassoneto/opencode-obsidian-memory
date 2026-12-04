@@ -91,6 +91,41 @@ describe("planObserverChunks", () => {
     const split = [...records, observationsRecord("o1", "r3", "r3", [])]
     expect(planObserverChunks(chunkPlan(split, { until: "r6", attempted: ["r1"] }))).toEqual([chunkRange("r4", "r5")])
   })
+
+  it("a range that crosses the cut covers nothing before it, and only the part before the cut is planned again", () => {
+    const records = [
+      ...conversation(6, 10),
+      observationsRecord("o1", "r1", "r2", []),
+      observationsRecord("o2", "r3", "r6", []),
+    ]
+
+    expect(planObserverChunks(chunkPlan(records, { until: "r5" }))).toEqual([chunkRange("r3", "r4")])
+  })
+
+  it("an in-flight range that crosses the cut does not make the part before the cut covered", () => {
+    const records = conversation(6, 10)
+    const inFlight = [chunkRange("r1", "r6")]
+
+    expect(planObserverChunks(chunkPlan(records, { until: "r5", inFlight }))).toEqual([
+      chunkRange("r1", "r2"),
+      chunkRange("r3", "r4"),
+    ])
+  })
+
+  it("a range that ends before the cut keeps the whole prefix covered", () => {
+    const records = [...conversation(6, 10), observationsRecord("o1", "r1", "r4", [])]
+
+    expect(planObserverChunks(chunkPlan(records, { until: "r5" }))).toEqual([])
+  })
+
+  it("draining without a cut plans the remainder that an open session would hold", () => {
+    expect(planObserverChunks(chunkPlan(conversation(2, 10), { drainAll: true }))).toEqual([chunkRange("r1", "r2")])
+    expect(planObserverChunks(chunkPlan(conversation(5, 10), { drainAll: true }))).toEqual([
+      chunkRange("r1", "r2"),
+      chunkRange("r3", "r4"),
+      chunkRange("r5", "r5"),
+    ])
+  })
 })
 
 describe("retryDue", () => {

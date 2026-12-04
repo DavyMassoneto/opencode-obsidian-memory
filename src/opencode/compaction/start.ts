@@ -17,7 +17,6 @@ export function startCompaction(
     sessions: wiring.sessions,
     ui: ui.port,
     domain: { session: context.session, storage: context.storage },
-    keepTokens: extra.keepTokens,
     records: extra.records,
     observeBeforeCut: extra.observeBeforeCut,
   })

@@ -58,7 +58,7 @@ export default Plugin.define({
       await context.tool.hook("execute.before", vaultGuardHandler(paths.configPath, home, workingFolder)),
     )
     registrations.push(await registerMemoryCommands(context, wiring, ui.port, home, catalog))
-    const cycle = await startCycle(context, wiring, ui, home)
+    const cycle = await startCycle(context, wiring, ui)
     return () => stop(context, sessions, memory, relevant, registrations, ui, semantic, cycle, map)
   },
 })

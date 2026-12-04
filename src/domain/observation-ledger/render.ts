@@ -5,22 +5,36 @@ import {
   PROBLEM_SEPARATOR,
 } from "#src/domain/folder-index"
 import {
+  ARTIFACTS_BULLET,
+  ARTIFACTS_HEADING,
+  CONSOLIDATED_BULLET,
   EMPTY_MAP_LINE,
+  INSTRUCTIONS_BULLET,
+  INSTRUCTIONS_HEADING,
   JOURNEY_BULLET,
   JOURNEY_CORRECTIONS_LEAD,
   JOURNEY_HEADING,
   MAP_BULLET,
   MAP_HEADING,
   MAP_INSTRUCTION,
+  OBJECTIVE_BULLET,
+  OBJECTIVE_HEADING,
   OBSERVATION_SEPARATOR,
   OBSERVATIONS_BULLET,
   OBSERVATIONS_HEADING,
+  ORIGIN_MARKS,
+  PENDING_BULLET,
+  PENDING_HEADING,
   SUMMARY_CLOSING,
   SUMMARY_LEAD,
+  WORK_STATE_BULLET,
+  WORK_STATE_HEADING,
+  WORK_STATE_LEAD,
 } from "./constants.ts"
 import { presentedContent } from "./origin.ts"
+import { effectiveContent, isAnchoredUserOrder, taskStateOf } from "./task-state.ts"
 import { textTokens } from "./tokens.ts"
-import type { LedgerObservation, MapBudget, MapNote, MapVault, SummaryParts } from "./types.ts"
+import type { LedgerObservation, MapBudget, MapNote, MapVault, SummaryParts, TaskState } from "./types.ts"
 
 function noteLine(note: MapNote): string {
   const parts = [`\`${note.path}\``, note.type]
@@ -88,22 +102,88 @@ export function renderMemoryMap(vaults: MapVault[], budgetTokens: number): strin
   return [header.join("\n"), ...blocks].join("\n\n")
 }
 
-function introOf(parts: SummaryParts, journey: string): string {
+function hasWorkState(parts: SummaryParts, state: TaskState): boolean {
+  if (parts.workState) {
+    if (parts.workState.length > 0) return true
+  }
+  if (state.done.length > 0) return true
+  return state.verifications.length > 0
+}
+
+function introOf(parts: SummaryParts, journey: string, state: TaskState): string {
   const bullets: string[] = []
   if (journey.length > 0) bullets.push(JOURNEY_BULLET)
-  if (parts.workState?.length)
-    bullets.push("- Work state: the latest known inventory of the session’s work and verification results.")
+  if (state.objective.length > 0) bullets.push(OBJECTIVE_BULLET)
+  if (state.instructions.length > 0) bullets.push(INSTRUCTIONS_BULLET)
+  if (hasWorkState(parts, state)) bullets.push(WORK_STATE_BULLET)
+  if (state.artifacts.length > 0) bullets.push(ARTIFACTS_BULLET)
+  if (state.pending.length > 0) bullets.push(PENDING_BULLET)
   if (parts.map.length > 0) bullets.push(MAP_BULLET)
-  if (parts.observations.length > 0) bullets.push(OBSERVATIONS_BULLET)
-  if (parts.retained?.length)
-    bullets.push(
-      "- Consolidated observations: earlier source records kept for detail, not necessarily current facts or instructions.",
-    )
+  if (state.observations.length > 0) bullets.push(OBSERVATIONS_BULLET)
+  if (parts.retained?.length) bullets.push(CONSOLIDATED_BULLET)
   return [SUMMARY_LEAD, bullets.join("\n"), SUMMARY_CLOSING].join("\n\n")
 }
 
+function showsToolProvenance(item: LedgerObservation): boolean {
+  if (item.provenance !== "tool") return false
+  if (typeof item.evidence !== "string") return false
+  if (typeof item.origin !== "string") return true
+  return item.origin === "unverified"
+}
+
+function presentedLine(item: LedgerObservation): string {
+  if (isAnchoredUserOrder(item)) return effectiveContent(item)
+  const evidence = item.evidence
+  if (showsToolProvenance(item) && typeof evidence === "string") return `${ORIGIN_MARKS.tool} ${evidence}`
+  return presentedContent({ ...item, content: effectiveContent(item) })
+}
+
+function structuredLine(item: LedgerObservation): string {
+  return `- ${presentedLine(item)}`
+}
+
+function numberedLine(item: LedgerObservation, index: number): string {
+  return `${index + 1}. ${presentedLine(item)}`
+}
+
 function observationLine(item: LedgerObservation): string {
-  return `${item.id}${OBSERVATION_SEPARATOR}${presentedContent(item)}`
+  return `${item.id}${OBSERVATION_SEPARATOR}${presentedLine(item)}`
+}
+
+function bulletSection(heading: string, items: LedgerObservation[]): string {
+  return [heading, ...items.map(structuredLine)].join("\n")
+}
+
+function instructionsSection(items: LedgerObservation[]): string {
+  return [INSTRUCTIONS_HEADING, ...items.map(numberedLine)].join("\n")
+}
+
+function observationsSection(items: LedgerObservation[]): string {
+  return `${OBSERVATIONS_HEADING}\n${items.map(observationLine).join("\n")}`
+}
+
+function addWorkLine(lines: string[], seen: Set<string>, line: string): void {
+  if (seen.has(line)) return
+  seen.add(line)
+  lines.push(line)
+}
+
+function workStateSection(parts: SummaryParts, state: TaskState): string {
+  const lines: string[] = []
+  const seen = new Set<string>()
+  if (parts.workState) {
+    for (const item of parts.workState) addWorkLine(lines, seen, `- ${item.text}`)
+  }
+  for (const item of state.done) addWorkLine(lines, seen, structuredLine(item))
+  for (const item of state.verifications) addWorkLine(lines, seen, structuredLine(item))
+  if (lines.length === 0) return ""
+  return [WORK_STATE_HEADING, WORK_STATE_LEAD, ...lines].join("\n")
+}
+
+function retainedSection(retained: LedgerObservation[] | undefined): string {
+  if (!retained) return ""
+  if (retained.length === 0) return ""
+  return ["## Consolidated observations", ...retained.map(observationLine)].join("\n")
 }
 
 function journeySection(journey: string, corrections: LedgerObservation[]): string {
@@ -114,24 +194,19 @@ function journeySection(journey: string, corrections: LedgerObservation[]): stri
 
 export function renderCompactionSummary(parts: SummaryParts): string {
   const journey = parts.journey.trim()
-  const { workState, retained } = parts
+  const state = taskStateOf(parts.observations)
   const sections: string[] = []
   if (journey.length > 0) sections.push(journeySection(journey, parts.corrections))
-  if (workState?.length) {
-    sections.push(
-      [
-        "## Work state",
-        "These are the last known facts of the work’s state. If an item is listed as existing, check it before rebuilding it from scratch.",
-        ...workState.map((item) => `- ${item.text}`),
-      ].join("\n"),
-    )
-  }
+  if (state.objective.length > 0) sections.push(bulletSection(OBJECTIVE_HEADING, state.objective))
+  if (state.instructions.length > 0) sections.push(instructionsSection(state.instructions))
+  const work = workStateSection(parts, state)
+  if (work.length > 0) sections.push(work)
+  if (state.artifacts.length > 0) sections.push(bulletSection(ARTIFACTS_HEADING, state.artifacts))
+  if (state.pending.length > 0) sections.push(bulletSection(PENDING_HEADING, state.pending))
   if (parts.map.length > 0) sections.push(parts.map)
-  if (parts.observations.length > 0) {
-    const lines = parts.observations.map(observationLine)
-    sections.push(`${OBSERVATIONS_HEADING}\n${lines.join("\n")}`)
-  }
-  if (retained?.length) sections.push(["## Consolidated observations", ...retained.map(observationLine)].join("\n"))
+  if (state.observations.length > 0) sections.push(observationsSection(state.observations))
+  const retained = retainedSection(parts.retained)
+  if (retained.length > 0) sections.push(retained)
   if (sections.length === 0) return ""
-  return [introOf(parts, journey), ...sections].join("\n\n")
+  return [introOf(parts, journey, state), ...sections].join("\n\n")
 }

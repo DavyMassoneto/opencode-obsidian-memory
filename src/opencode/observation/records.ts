@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { MEMORY_ADD_TOOL_NAME, MemoryAddInput, SavedNoteSchema } from "#src/opencode/memory-add"
+import { MEMORY_NOTICE_METADATA_KEY, MEMORY_NOTICE_METADATA_VALUE } from "#src/opencode/ui/constants"
 import type { MessageRecord, RecordPart, SavedNote, SessionRecord } from "#src/usecases"
 import { displayNotePath, localTimestamp, textTokens } from "#src/usecases"
 import { ExecutedCallsSchema } from "./schemas.ts"
@@ -27,6 +28,22 @@ function messageRecord(
 
 function otherRecord(id: string): SessionRecord {
   return { kind: "other", id }
+}
+
+function isOwnNotice(message: TranscriptMessage): boolean {
+  return message.type === "synthetic" && message.metadata?.[MEMORY_NOTICE_METADATA_KEY] === MEMORY_NOTICE_METADATA_VALUE
+}
+
+function syntheticRecord(message: TranscriptMessage): SessionRecord {
+  if (message.type !== "synthetic") return otherRecord(message.id)
+  return {
+    kind: "custom-message",
+    id: message.id,
+    customType: "synthetic",
+    localTime: localTimestamp(message.time.created),
+    tokens: textTokens(message.text),
+    text: message.text,
+  }
 }
 
 function userRecords(message: TranscriptMessage): SessionRecord[] {
@@ -76,6 +93,12 @@ function toolRecords(message: TranscriptMessage, localTime: string): SessionReco
   const records: SessionRecord[] = []
   for (const part of message.content) {
     if (part.type !== "tool") continue
+    const id = `${message.id}#${part.id}`
+    if (part.state.status === "error") {
+      const parts: RecordPart[] = [{ kind: "text", text: part.state.error.message }]
+      records.push(messageRecord(id, "toolResult", part.name, localTime, parts, null))
+      continue
+    }
     if (part.state.status !== "completed") continue
     const parts = part.state.content.map((content): RecordPart => {
       if (content.type === "text") return { kind: "text", text: content.text }
@@ -86,24 +109,60 @@ function toolRecords(message: TranscriptMessage, localTime: string): SessionReco
     if (part.name === MEMORY_ADD_TOOL_NAME && Schema.is(SavedNoteSchema)(metadata)) {
       saved = { vault: metadata.vault, path: metadata.path }
     }
-    records.push(messageRecord(`${message.id}#${part.id}`, "toolResult", part.name, localTime, parts, saved))
+    records.push(messageRecord(id, "toolResult", part.name, localTime, parts, saved))
   }
   return records
 }
 
-function assistantRecords(message: TranscriptMessage): SessionRecord[] {
+function assistantRecords(message: TranscriptMessage, triggerTokens?: number): SessionRecord[] {
   if (message.type !== "assistant") return []
   const localTime = localTimestamp(message.time.created)
   const parts = assistantParts(message)
   const own = messageRecord(message.id, "assistant", null, localTime, parts, null)
+  if (typeof triggerTokens === "number") own.tokens = triggerTokens
   return [own, ...toolRecords(message, localTime), ...codeModeRecords(message, localTime)]
+}
+
+function hasOnlyText(message: TranscriptMessage): boolean {
+  if (message.type !== "assistant") return false
+  return !message.content.some((part) => part.type === "tool")
+}
+
+function checkpointRecords(message: TranscriptMessage): SessionRecord[] {
+  if (message.type !== "compaction") return []
+  if (message.status !== "completed") return []
+  if (message.native) return []
+  const localTime = localTimestamp(message.time.created)
+  const records: SessionRecord[] = []
+  if (message.summary.length > 0) {
+    records.push({
+      kind: "branch-summary",
+      id: `${message.id}:summary`,
+      localTime,
+      tokens: 0,
+      text: message.summary,
+    })
+  }
+  const recent = message.metadata?.recent
+  if (typeof recent === "string" && recent.length > 0) {
+    records.push({
+      kind: "custom-message",
+      id: `${message.id}:recent`,
+      customType: "recent-context",
+      localTime,
+      tokens: 0,
+      text: recent,
+    })
+  }
+  return records
 }
 
 function compactionRecordOf(message: TranscriptMessage): SessionRecord | null {
   if (message.type !== "compaction") return null
   if (message.status !== "completed") return null
+  if (message.native) return otherRecord(message.id)
   const keepID = message.metadata?.keepID
-  if (typeof keepID !== "string") return null
+  if (typeof keepID !== "string") return { kind: "compaction", id: message.id, firstKeptEntryId: null }
   return { kind: "compaction", id: message.id, firstKeptEntryId: keepID }
 }
 
@@ -114,23 +173,41 @@ function otherRecords(message: TranscriptMessage): SessionRecord[] {
   return [otherRecord(message.id)]
 }
 
+function leadingCompactionRecords(message: TranscriptMessage, index: number): SessionRecord[] | null {
+  if (index !== 0) return null
+  if (message.type !== "compaction") return null
+  const records = checkpointRecords(message)
+  const compaction = compactionRecordOf(message)
+  if (compaction) records.push(compaction)
+  else records.push(otherRecord(message.id))
+  return records
+}
+
 export function recordsOf(messages: readonly TranscriptMessage[], kept: readonly SessionRecord[]): SessionRecord[] {
   const records: SessionRecord[] = []
-  let answeredTheUser = false
-  for (const message of messages) {
+  let afterOwnNotice = false
+  for (const [index, message] of messages.entries()) {
+    const followsOwnNotice = afterOwnNotice
+    afterOwnNotice = false
     if (message.type === "user") {
-      answeredTheUser = true
       records.push(...userRecords(message))
       continue
     }
     if (message.type === "synthetic") {
-      answeredTheUser = false
-      records.push(otherRecord(message.id))
+      if (isOwnNotice(message)) {
+        records.push(otherRecord(message.id))
+        afterOwnNotice = true
+      } else records.push(syntheticRecord(message))
       continue
     }
     if (message.type === "assistant") {
-      if (answeredTheUser) records.push(...assistantRecords(message))
-      else records.push(otherRecord(message.id))
+      if (followsOwnNotice && hasOnlyText(message)) records.push(...assistantRecords(message, 0))
+      else records.push(...assistantRecords(message))
+      continue
+    }
+    const leading = leadingCompactionRecords(message, index)
+    if (leading) {
+      records.push(...leading)
       continue
     }
     records.push(...otherRecords(message))

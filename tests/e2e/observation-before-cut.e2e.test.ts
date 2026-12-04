@@ -3,14 +3,13 @@ import { expect, test } from "vitest"
 import { SUMMARY_LEAD } from "#src/domain"
 import { COMPACTION_DETAILS_TYPE } from "#src/usecases"
 import {
+  compactWithoutPrompts,
   firstMessageType,
   memoryFixture,
   observerSettings,
-  runCompaction,
   startConversation,
   startOpencodeServer,
   turnsWithoutObservations,
-  waitForCompletedCompaction,
 } from "#test-helpers"
 
 const BACKGROUND =
@@ -33,14 +32,6 @@ const COMPACTION = { atContextTokens: 150_000, mapTokens: 2000 }
 
 const NO_OBSERVATION_CHUNK = 100_000
 
-const OBSERVATION_LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/gm
-
-function observationLines(summary: string): number {
-  const found = summary.match(OBSERVATION_LINE)
-  if (!found) return 0
-  return found.length
-}
-
 test("a compaction observes the messages before its boundary that no stretch had observed yet", async () => {
   const server = await startOpencodeServer()
   await memoryFixture(server, { ...observerSettings(NO_OBSERVATION_CHUNK), compaction: COMPACTION })
@@ -55,13 +46,11 @@ test("a compaction observes the messages before its boundary that no stretch had
   const unobserved = await turnsWithoutObservations(conversation, server.client, conversation.sessionID, 2)
   expect(unobserved.saved).toBe(0)
 
-  await runCompaction(server.client, conversation.sessionID)
-  const [compaction] = await waitForCompletedCompaction(conversation, server.client, conversation.sessionID, 1)
-  if (!compaction) throw new Error("the compaction never completed")
+  const compaction = await compactWithoutPrompts(server.client, conversation.sessionID)
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
-  expect(compaction.summary).toContain("## Observations")
-  expect(observationLines(compaction.summary)).toBeGreaterThanOrEqual(1)
+  expect(compaction.summary).toContain("release.sh")
+  expect(compaction.summary).toMatch(/Wednesday/i)
 
   const after = await turnsWithoutObservations(conversation, server.client, conversation.sessionID, 2)
   console.info("Notices", JSON.stringify({ unobserved, after, summary: compaction.summary.slice(0, 200) }))

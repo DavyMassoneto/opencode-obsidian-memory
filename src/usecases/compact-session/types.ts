@@ -10,6 +10,7 @@ export interface CompactSessionRequest {
 
 export interface CompactedSession {
   summary: string
+  fallback: boolean
 }
 
 export interface CompactionRefusal extends Failed {

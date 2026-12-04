@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { MEMORY_NOTICE_METADATA_KEY, MEMORY_NOTICE_METADATA_VALUE } from "./constants.ts"
 import { askQuestionsWith } from "./form.ts"
 import { createUiHost } from "./host.ts"
 import { sessionIDOf } from "./ids.ts"
@@ -54,7 +55,12 @@ function uiHostOf(registry: UiRegistry, registration: UiRegistration, domain: Ui
 
 async function postNotice(domain: UiDomain, sessionID: string, message: string, level: NotifyLevel): Promise<void> {
   const text = noticeText(message, level)
-  await domain.session.synthetic({ sessionID: sessionIDOf(sessionID), text, resume: false })
+  await domain.session.synthetic({
+    sessionID: sessionIDOf(sessionID),
+    text,
+    resume: false,
+    metadata: { [MEMORY_NOTICE_METADATA_KEY]: MEMORY_NOTICE_METADATA_VALUE },
+  })
 }
 
 async function disposeUi(registry: UiRegistry, registration: UiRegistration): Promise<void> {

@@ -18,15 +18,28 @@ export function rectifiedOrigins(records: SessionRecord[]): RectifiedOrigins {
   return origins
 }
 
+function classificationOf(observation: StoredObservation): Partial<LedgerObservation> {
+  const fields: Partial<LedgerObservation> = {}
+  if (observation.category) fields.category = observation.category
+  if (observation.sourceId) fields.sourceId = observation.sourceId
+  if (observation.quote) fields.quote = observation.quote
+  if (observation.evidence) fields.evidence = observation.evidence
+  if (observation.provenance) fields.provenance = observation.provenance
+  if (typeof observation.sourceIndex === "number") fields.sourceIndex = observation.sourceIndex
+  if (typeof observation.quoteIndex === "number") fields.quoteIndex = observation.quoteIndex
+  return fields
+}
+
 function rectifiedVersion(observation: StoredObservation, rectified: RectifiedObservation): LedgerObservation {
   const { id, content, tokens } = observation
   const { origin } = rectified
-  if (origin === "unconfirmed") return { id, content, tokens, origin }
+  const classified = classificationOf(observation)
+  if (origin === "unconfirmed") return { id, content, tokens, origin, ...classified }
   if (origin === "partial" && typeof rectified.supportedBy === "string" && rectified.quotes) {
-    return { id, content, tokens, origin, sources: [rectified.supportedBy], userWords: rectified.quotes }
+    return { id, content, tokens, origin, sources: [rectified.supportedBy], userWords: rectified.quotes, ...classified }
   }
   if (typeof rectified.supportedBy === "string") {
-    return { id, content, tokens, origin, sources: [rectified.supportedBy] }
+    return { id, content, tokens, origin, sources: [rectified.supportedBy], ...classified }
   }
   if (typeof rectified.content === "string" && typeof rectified.sourceId === "string") {
     return {
@@ -35,9 +48,10 @@ function rectifiedVersion(observation: StoredObservation, rectified: RectifiedOb
       tokens: textTokens(rectified.content),
       origin,
       sources: [rectified.sourceId],
+      ...classified,
     }
   }
-  return { id, content, tokens, origin }
+  return { id, content, tokens, origin, ...classified }
 }
 
 export function settledObservation(

@@ -39,7 +39,9 @@ function coveredRanges(
     const to = records.findIndex((candidate) => candidate.id === record.data.coversUpToId)
     for (const observation of record.data.observations) used.add(observation.id)
     if (from < 0 || to < from) continue
-    ranges.push({ from, to, observations: firstOccurrences(record, kept, origins) })
+    const range: CoveredRange = { from, to, observations: firstOccurrences(record, kept, origins) }
+    if (record.allPagesRead) range.allPagesRead = record.allPagesRead
+    ranges.push(range)
   }
   return ranges
 }

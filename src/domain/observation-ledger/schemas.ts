@@ -3,11 +3,28 @@ import Type from "typebox"
 import { ObservationIdSchema, WorkStateItemSchema } from "#src/domain/observation-ledger/origin"
 import { COMPACTION_DETAILS_TYPE } from "./constants.ts"
 
+export const ObservationCategorySchema = Type.Enum([
+  "objective",
+  "instruction",
+  "done",
+  "verification",
+  "artifact",
+  "pending",
+  "fact",
+])
+
 export const LedgerObservationSchema = Type.Object(
   {
     id: ObservationIdSchema,
     content: Type.String({ minLength: 1, pattern: "^[^\\r\\n]+$" }),
     tokens: Type.Integer({ minimum: 0 }),
+    category: Type.Optional(ObservationCategorySchema),
+    sourceId: Type.Optional(Type.String({ minLength: 1 })),
+    quote: Type.Optional(Type.String({ minLength: 1 })),
+    evidence: Type.Optional(Type.String({ minLength: 1 })),
+    provenance: Type.Optional(Type.Literal("tool")),
+    sourceIndex: Type.Optional(Type.Integer({ minimum: 0 })),
+    quoteIndex: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   { additionalProperties: false },
 )
@@ -46,6 +63,9 @@ export const ObserverDraftSchema = Type.Object(
   {
     timestamp: Type.String({ pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$" }),
     content: Type.String({ minLength: 1 }),
+    category: Type.Optional(ObservationCategorySchema),
+    sourceId: Type.Optional(Type.String({ minLength: 1 })),
+    quote: Type.Optional(Type.String({ minLength: 1 })),
   },
   { additionalProperties: false },
 )

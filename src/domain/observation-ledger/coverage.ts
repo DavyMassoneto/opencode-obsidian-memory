@@ -12,8 +12,20 @@ function isCovered(index: number, ranges: IndexRange[]): boolean {
   return ranges.some((range) => index >= range.from && index <= range.to)
 }
 
-export function uncoveredSpans(records: SessionRecord[], ledger: Ledger, inFlight: ChunkRange[]): Span[] {
-  const ranges: IndexRange[] = [...ledger.ranges, ...inFlight.map((range) => indexRangeOf(records, range))]
+function beforeLimit(range: IndexRange, limit: number): boolean {
+  return range.from >= 0 && range.to >= range.from && range.to < limit
+}
+
+export function uncoveredSpans(
+  records: SessionRecord[],
+  ledger: Ledger,
+  inFlight: ChunkRange[],
+  limit?: number,
+): Span[] {
+  let bound = records.length
+  if (typeof limit === "number") bound = limit
+  const available: IndexRange[] = [...ledger.ranges, ...inFlight.map((range) => indexRangeOf(records, range))]
+  const ranges = available.filter((range) => beforeLimit(range, bound))
   const runs: IndexRange[] = []
   let current: IndexRange | null = null
   for (const [index, record] of records.entries()) {

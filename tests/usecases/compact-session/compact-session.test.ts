@@ -57,7 +57,10 @@ test("with an observed prefix, the summary has the intro, the map of the vault n
 
   expect(result).toEqual({
     succeeded: true,
-    output: { summary: expect.stringMatching(/^These are condensed memories from earlier in this session\./) },
+    output: {
+      summary: expect.stringMatching(/^These are condensed memories from earlier in this session\./),
+      fallback: true,
+    },
   })
   const summary = summaryOf(result)
   expect(summary).toContain("## Memory map")

@@ -1,5 +1,7 @@
 export const TOOL_OUTPUT_MAX_CHARS = 1_250
 
+export const CHECKPOINT_PREFIX = "<conversation-checkpoint>"
+
 export const COMPACTION_STARTED = "Memory is compacting the session: the context reached its limit."
 
 export const COMPACTION_DONE = "Memory compacted the session."

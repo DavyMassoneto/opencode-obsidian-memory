@@ -44,20 +44,20 @@ function cutLimit(request: ChunkPlanRequest): number {
 
 function spansToPlan(request: ChunkPlanRequest): Span[] {
   const limit = cutLimit(request)
-  return uncoveredSpans(request.records, request.ledger, request.inFlight)
+  return uncoveredSpans(request.records, request.ledger, request.inFlight, limit)
     .filter((span) => span.from < limit)
     .map((span) => ({ ...span, to: Math.min(span.to, limit - 1) }))
 }
 
 function isSkipped(request: ChunkPlanRequest, span: Span): boolean {
   const firstId = request.records[span.from]?.id
-  if (request.until) return request.attempted.some((id) => id === firstId)
+  if (request.until || request.drainAll) return request.attempted.some((id) => id === firstId)
   return request.failed.some((failure) => failure.fromId === firstId && !retryDue(failure, request.nowMs))
 }
 
 function slicesToPlan(request: ChunkPlanRequest, span: Span): ChunkSlice[] {
   const slices = slicesOf(request.records, span, request.chunkTokens)
-  if (request.until || span.closed) return slices
+  if (request.until || request.drainAll || span.closed) return slices
   return whileFullChunkRemains(slices, request.chunkTokens)
 }
 

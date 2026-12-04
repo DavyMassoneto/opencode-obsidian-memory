@@ -17,7 +17,7 @@ export async function watchCompaction(domain: EventDomain, runtime: CompactionRu
       }
       const metadata = event.metadata
       if (!Schema.is(CompactionMetadataSchema)(metadata)) continue
-      runtime.ended(event.data.sessionID, metadata.keepID, metadata.boundary)
+      runtime.ended(event.data.sessionID, metadata.keepID, metadata.boundary, metadata.coveredThrough)
     }
   } catch {
     return

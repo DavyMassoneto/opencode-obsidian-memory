@@ -45,6 +45,13 @@ export type ObservationsConsolidated = Static<typeof ObservationsConsolidatedSch
 
 export type ObserverDraft = Static<typeof ObserverDraftSchema>
 
+export interface GroundedDraft extends ObserverDraft {
+  evidence?: string
+  provenance?: "tool"
+  sourceIndex?: number
+  quoteIndex?: number
+}
+
 export type SavedNote = Pick<ReadObservation, "vault" | "path">
 
 export interface RecordPart {
@@ -84,6 +91,7 @@ export interface ObservationsRecord {
   kind: "observations"
   id: string
   data: ObservationsRecorded
+  allPagesRead?: true
 }
 
 export interface ConsolidatedRecord {
@@ -95,7 +103,7 @@ export interface ConsolidatedRecord {
 export interface CompactionRecord {
   kind: "compaction"
   id: string
-  firstKeptEntryId: string
+  firstKeptEntryId: string | null
 }
 
 export interface OtherRecord {
@@ -107,6 +115,7 @@ export interface CoveredRange {
   from: number
   to: number
   observations: LedgerObservation[]
+  allPagesRead?: true
 }
 
 export interface Ledger {
@@ -163,6 +172,17 @@ export interface SummaryParts {
   corrections: LedgerObservation[]
 }
 
+export interface TaskState {
+  objective: LedgerObservation[]
+  instructions: LedgerObservation[]
+  done: LedgerObservation[]
+  verifications: LedgerObservation[]
+  artifacts: LedgerObservation[]
+  pending: LedgerObservation[]
+  observations: LedgerObservation[]
+  classified: boolean
+}
+
 export interface FailedChunk {
   fromId: string
   failedAtMs: number
@@ -189,6 +209,7 @@ export interface ChunkPlanRequest {
   concurrency: number
   nowMs: number
   until: string | null
+  drainAll?: boolean
 }
 
 export type SourceRecord = MessageRecord | CustomMessageRecord | BranchSummaryRecord

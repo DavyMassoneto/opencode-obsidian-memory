@@ -3,12 +3,12 @@ import { expect, test } from "vitest"
 import { SUMMARY_LEAD } from "#src/domain"
 import { COMPACTION_DETAILS_TYPE } from "#src/usecases"
 import {
+  compactWithoutPrompts,
   firstMessageType,
   memoryFixture,
   messageText,
   OBSERVER_HELPER_TITLE,
   observerSettings,
-  runCompaction,
   sessionTitles,
   startConversation,
   startOpencodeServer,
@@ -17,7 +17,7 @@ import {
 } from "#test-helpers"
 
 const BACKGROUND =
-  "Background on the orders page for this project, so that you know it. The orders page lives in " +
+  "Our objective is to export every order on the orders page. The orders page lives in " +
   "src/orders/OrdersPage.tsx and lists every order of the shop with its customer, its total and its status. Today it " +
   "has a button that exports the visible rows to a CSV file, and the export is written in src/orders/export.ts by a " +
   "function called exportOrdersCsv. The shop owner, Marta, asked for a second button next to it that exports all the " +
@@ -49,7 +49,8 @@ test("a compaction the plugin asks for stores its summary, built from the messag
   const [compaction] = await waitForCompletedCompaction(conversation, server.client, conversation.sessionID, 1)
   if (!compaction) throw new Error("the plugin never compacted the session")
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
-  expect(compaction.summary).toContain("## Observations")
+  expect(compaction.summary).toMatch(/## Objective[\s\S]*?export/i)
+  expect(compaction.summary).toMatch(/214 tests|214.{0,30}pass|tests.{0,30}214/i)
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
   console.info("Compaction", JSON.stringify({ keepID: compaction.keepID, summary: compaction.summary.slice(0, 160) }))
 
@@ -67,17 +68,15 @@ test("a compaction the user asks for with /compact stores the plugin's summary t
   const server = await startOpencodeServer({
     env: [["OPENCODE_CONFIG_CONTENT", JSON.stringify({ compaction: { auto: false } })]],
   })
-  await memoryFixture(server, observationSettings())
+  await memoryFixture(server, { ...observerSettings(200), compaction: MANUAL_COMPACTION })
   const conversation = await startConversation(server.client, server.directory)
 
   await conversation.ask(BACKGROUND)
   await waitForObservations(conversation, server.client, conversation.sessionID, 1)
 
-  await runCompaction(server.client, conversation.sessionID)
-  const [compaction] = await waitForCompletedCompaction(conversation, server.client, conversation.sessionID, 1)
-  if (!compaction) throw new Error("the user's compaction never completed")
+  const compaction = await compactWithoutPrompts(server.client, conversation.sessionID)
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
-  expect(compaction.summary).toContain("## Observations")
+  expect(compaction.summary).toContain("exportOrdersCsv")
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
   console.info("Compaction", JSON.stringify({ keepID: compaction.keepID, summary: compaction.summary.slice(0, 160) }))
 
@@ -95,12 +94,10 @@ test("a compaction whose boundary OpenCode chooses itself keeps the plugin's sum
   await conversation.ask(BACKGROUND)
   await waitForObservations(conversation, server.client, conversation.sessionID, 1)
 
-  await runCompaction(server.client, conversation.sessionID)
-  const [compaction] = await waitForCompletedCompaction(conversation, server.client, conversation.sessionID, 1)
-  if (!compaction) throw new Error("the compaction never completed")
+  const compaction = await compactWithoutPrompts(server.client, conversation.sessionID)
   expect(compaction.pluginType).toBe(COMPACTION_DETAILS_TYPE)
   expect(compaction.summary.startsWith(SUMMARY_LEAD)).toBe(true)
-  expect(compaction.summary).toContain("## Observations")
+  expect(compaction.summary).toContain("tests/orders/export.test.ts")
   console.info(
     "Compaction",
     JSON.stringify({ boundary: compaction.boundary, summary: compaction.summary.slice(0, 160) }),

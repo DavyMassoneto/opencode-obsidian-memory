@@ -3,7 +3,7 @@ import type { StorageDomain } from "@opencode/plugin/promise/storage"
 
 import type { HelperCompletion } from "#src/opencode/completion"
 import type { ConsolidationDue } from "#src/opencode/consolidation"
-import type { CycleEntry, CycleStore } from "#src/opencode/cycle-store"
+import type { CycleEntryFactory, CycleStore } from "#src/opencode/cycle-store"
 import type { MemoryDataPaths } from "#src/opencode/paths"
 import type { RectificationRun } from "#src/opencode/rectification"
 import type { MemorySessionKeeper } from "#src/opencode/session"
@@ -47,17 +47,14 @@ export interface SessionCycle {
 
 export type IdleRelease = () => void
 
-export type ChunkRecords = (sessionID: string) => Promise<SessionRecord[]>
-
 export interface ChunkStore {
-  append(sessionID: string, entry: CycleEntry): Promise<void>
+  appendComputed(sessionID: string, entryOf: CycleEntryFactory): Promise<void>
 }
 
 export interface ChunkDeps {
   completion: HelperCompletion
   store: ChunkStore
   ui: UiPort
-  recordsOf: ChunkRecords
 }
 
 export interface ChunkRequest {

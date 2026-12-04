@@ -13,7 +13,7 @@ import { OBSERVER_UNEXPECTED } from "./constants.ts"
 import { IdleWaiters } from "./idle.ts"
 import { notify, observerFailureNotice, observerStartedNotice, quietly, showStatus } from "./notice.ts"
 import { recordsOf } from "./records.ts"
-import type { ChunkDeps, ChunkRecords, ObservationDeps, SessionCycle } from "./types.ts"
+import type { ObservationDeps, SessionCycle, TranscriptMessage } from "./types.ts"
 
 export class ObservationRuntime {
   #deps: ObservationDeps
@@ -22,7 +22,6 @@ export class ObservationRuntime {
   #states = new Map<string, SessionCycle>()
   #promptTokens = new Map<string, number>()
   #idle = new IdleWaiters()
-  #chunkRecords: ChunkRecords = (sessionID) => this.recordsOf(sessionID)
 
   constructor(deps: ObservationDeps) {
     this.#deps = deps
@@ -41,9 +40,9 @@ export class ObservationRuntime {
     if (typeof promptTokens === "number") this.#promptTokens.set(sessionID, promptTokens)
     void quietly(this.#tick(sessionID))
   }
-
-  async recordsOf(sessionID: string): Promise<SessionRecord[]> {
-    const messages = await this.#deps.domain.session.context({ sessionID })
+  async recordsOf(sessionID: string, frozen?: readonly TranscriptMessage[]): Promise<SessionRecord[]> {
+    let messages = frozen
+    if (!messages) messages = await this.#deps.domain.session.context({ sessionID })
     return recordsOf(messages, await this.#store.records(sessionID))
   }
 
@@ -51,26 +50,38 @@ export class ObservationRuntime {
     const settings = await this.#settings(sessionID)
     if (!settings) return []
     const records = await this.recordsOf(sessionID)
-    const plan = this.#plan(sessionID, records, settings, [], null)
+    const plan = this.#plan(sessionID, records, settings, [], null, false)
     if (plan.length > 0) {
-      for (const range of plan) this.#begin(sessionID, records, range, settings)
+      for (const range of plan) void quietly(this.#run(sessionID, records, range, settings, this.#controller.signal))
       await notify(this.#deps.ui, sessionID, observerStartedNotice(plan.length), "info")
     }
-    await this.#deps.compaction.compactWhenDue(sessionID, this.#contextTokensOf(sessionID), records, settings)
+    const knownTokens = this.#promptTokens.get(sessionID)
+    let contextTokens: number | null = null
+    if (typeof knownTokens === "number") contextTokens = knownTokens
+    await this.#deps.compaction.compactWhenDue(sessionID, contextTokens, records, settings)
     await this.#deps.consolidation.start(sessionID, settings, records)
     return []
   }
 
-  async observeBeforeCut(sessionID: string, until: string, signal: AbortSignal): Promise<string[]> {
+  async observeBeforeCut(
+    sessionID: string,
+    until: string | null,
+    signal: AbortSignal,
+    frozen?: readonly TranscriptMessage[],
+  ): Promise<string[]> {
     const settings = await this.#settings(sessionID)
     if (!settings) return []
     const attempted: string[] = []
     const problems: string[] = []
     await this.#idle.whenIdle(sessionID, this.#stateOf(sessionID).inFlight.length, signal)
     while (!this.#controller.signal.aborted && !signal.aborted) {
-      const records = await this.recordsOf(sessionID)
-      const plan = this.#plan(sessionID, records, settings, attempted, until)
-      if (plan.length === 0) return problems
+      const records = await this.recordsOf(sessionID, frozen)
+      const plan = this.#plan(sessionID, records, settings, attempted, until, typeof until !== "string")
+      if (plan.length === 0) {
+        if (this.#stateOf(sessionID).inFlight.length === 0) return problems
+        await this.#idle.whenIdle(sessionID, this.#stateOf(sessionID).inFlight.length, signal)
+        continue
+      }
       const runs: Promise<string[]>[] = []
       for (const range of plan) {
         attempted.push(range.fromId)
@@ -83,18 +94,13 @@ export class ObservationRuntime {
     return problems
   }
 
-  #contextTokensOf(sessionID: string): number | null {
-    const known = this.#promptTokens.get(sessionID)
-    if (typeof known === "number") return known
-    return null
-  }
-
   #plan(
     sessionID: string,
     records: SessionRecord[],
     settings: CycleSettings,
     attempted: string[],
     until: string | null,
+    drainAll: boolean,
   ): ChunkRange[] {
     const state = this.#stateOf(sessionID)
     return planObserverChunks({
@@ -107,11 +113,8 @@ export class ObservationRuntime {
       concurrency: settings.observer.concurrency,
       nowMs: nowMs(),
       until,
+      drainAll,
     })
-  }
-
-  #begin(sessionID: string, records: SessionRecord[], range: ChunkRange, settings: CycleSettings): void {
-    void quietly(this.#run(sessionID, records, range, settings, this.#controller.signal))
   }
 
   #run(
@@ -143,7 +146,6 @@ export class ObservationRuntime {
     this.#idle.releaseAll(sessionID)
     return problems
   }
-
   async #attempt(
     sessionID: string,
     records: SessionRecord[],
@@ -154,19 +156,13 @@ export class ObservationRuntime {
     try {
       const operation = this.#operation(sessionID, null, signal)
       if (!operation) return [OBSERVER_UNEXPECTED]
-      const deps: ChunkDeps = {
-        completion: this.#deps.completion,
-        store: this.#store,
-        ui: this.#deps.ui,
-        recordsOf: this.#chunkRecords,
-      }
+      const deps = { completion: this.#deps.completion, store: this.#store, ui: this.#deps.ui }
       return await runChunk(deps, { sessionID, records, range, settings, operation, signal })
     } catch (error) {
       if (error instanceof Error) return [error.message]
       return [OBSERVER_UNEXPECTED]
     }
   }
-
   async #reportFailure(sessionID: string, state: SessionCycle, range: ChunkRange, problems: string[]): Promise<void> {
     state.failed = state.failed.filter((failure) => failure.fromId !== range.fromId)
     state.failed.push({ fromId: range.fromId, failedAtMs: nowMs() })
@@ -182,11 +178,11 @@ export class ObservationRuntime {
     if (first.succeeded && first.output.vaultConfigured) return first.output
     if (first.succeeded) return null
     if (first.reason !== "not-configured") return null
-    const model = await this.#cycleModel(sessionID)
-    if (!model) return null
+    const session = await this.#deps.domain.session.get({ sessionID })
+    if (!session.model) return null
+    const model = { provider: session.model.providerID, id: session.model.id }
     const second = await this.#settingsWith(sessionID, model)
-    if (!second) return null
-    if (!second.succeeded) return null
+    if (!second?.succeeded) return null
     return second.output
   }
 
@@ -194,12 +190,6 @@ export class ObservationRuntime {
     const operation = this.#operation(sessionID, cycleModel, this.#controller.signal)
     if (!operation) return null
     return cycleSettings(operation)
-  }
-
-  async #cycleModel(sessionID: string): Promise<ChatModelReference | null> {
-    const session = await this.#deps.domain.session.get({ sessionID })
-    if (!session.model) return null
-    return { provider: session.model.providerID, id: session.model.id }
   }
 
   #operation(

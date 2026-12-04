@@ -25,6 +25,8 @@ export const E2E_PROVIDER = "omniroute"
 export const E2E_MODEL = "cc/claude-haiku-5-5"
 
 export function packageFolder(): string {
+  const target = process.env.E2E_MEMORY_PACKAGE
+  if (target) return resolve(target)
   return resolve(fileURLToPath(new URL("../..", import.meta.url)))
 }
 

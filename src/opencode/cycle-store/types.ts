@@ -5,6 +5,7 @@ import type {
   ObservationsRecorded,
   ObservationsRectified,
   RectifyFailed,
+  SessionRecord,
   UserWords,
 } from "#src/usecases"
 
@@ -67,5 +68,7 @@ export type CycleEntry =
   | DiagnosticEntry
 
 export type CycleRecordWriter = (sessionID: string, entry: CycleEntry) => Promise<void>
+
+export type CycleEntryFactory = (records: SessionRecord[]) => Promise<CycleEntry>
 
 export type WriteRun = () => Promise<void>

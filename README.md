@@ -124,22 +124,38 @@ note links to its successor. A vault holds only notes, their `index.md` files, `
    (the names of the notes in both vaults) is added, sized by `compaction.mapTokens`.
 2. **Each message.** Jev decides whether stored memory would help. If yes, memory searches the vaults, reads the hits,
    and Jev scores the notes; the notes that help are added right after your message, within `context.budgetChars`.
-3. **Observer.** Each time a step or an execution ends, the observer reads the new stretch of conversation (about
-   `observer.chunkTokens` tokens, up to `observer.concurrency` at a time) with the observer model and saves dated
-   observations in the session.
+3. **Observer.** Each time a step or an execution ends, the observer reads the new stretch of conversation with the
+   observer model and saves dated observations in the session. A stretch is read in pages of about
+   `observer.chunkTokens` tokens, one model call per page when the source text is longer than that, and up to
+   `observer.concurrency` stretches run at a time. To record a user's objective, instruction or pending request, the
+   observer must cite the original user message and quote its words. A next step proposed by the assistant is not
+   user approval.
 4. **Consolidator.** When the observations kept in the session pass `consolidator.atPoolTokens`, the consolidator turns
    the oldest into notes, in the background, until about `consolidator.poolTargetTokens` remain. It never asks: what it
    is unsure of is not saved.
 5. **Compaction.** When the context reaches `compaction.atContextTokens` and the conversation since the last compaction
-   has grown by `observer.chunkTokens`, memory builds the compaction block (journey, work state, memory map and
-   observations) and asks OpenCode to compact the session; OpenCode's own compactions use the same block.
+   has grown by `observer.chunkTokens`, memory asks OpenCode to compact the session. The same hook supplies the
+   summary for this cut and for cuts OpenCode initiates. If memory cannot account for the messages being compacted
+   or has no task state to carry forward, OpenCode builds its own summary instead.
 
 ### Compaction
 
 How much conversation stays word for word after a compaction is OpenCode's own setting, `compaction.keep.tokens` in
-`opencode.jsonc`. The package has no setting of its own for it: it reads the value from OpenCode's config files in
-OpenCode's order (global, then project) and uses 15000 when no file sets it. `/memory-doctor` shows the value and the
-file it came from.
+`opencode.jsonc`. OpenCode chooses the first kept message. Memory neither predicts nor changes it: it checks
+coverage of the whole snapshot OpenCode gives it, including the part OpenCode may also keep. `/memory-doctor`
+reports the keep budget found in the global or project config files, or the default of 15000 when neither sets it.
+Older observations remain readable, but their message IDs alone do not prove the observer read every page. If
+any part of the cut has only that older coverage, OpenCode writes the summary.
+
+The block includes the sections for which the session has evidence: a short journey, the objective, instructions
+(quoted in the order the user wrote them), work state, artifacts, pending work, the memory map, chronological
+observations and consolidated records kept for detail. `[as returned by a tool]` quotes what a tool returned; it
+is evidence of the result, not user approval. Other origin marks distinguish material read or written by the
+assistant from unchecked or unconfirmed user attribution and from the user's earlier words. The memory map
+lists the permanent notes by path and type, with `don't forget` marked, and leaves their bodies to `memory_get`.
+Compaction is built from the session's own records and does not wait for the consolidator, so work keeps a checkpoint
+even when no consolidation has run. See the [before-and-after replay](docs/compaction-continuity.md) for what the
+resumed agent recovered without using tools.
 
 Calls that need a system prompt and a reasoning level (import, observer, consolidator, origin checks) run in a helper
 session the plugin creates, reuses during the task and deletes at the end, titled `obsidian-memory: observe`,
@@ -253,6 +269,7 @@ npm test              # offline: pure tests and tests on a real temporary disk
 npm run test:e2e      # the real opencode serve, through OmniRoute and the real Jev
 npm run test:model    # live tests: Laya, the local embeddings model, the model download
 npm run build:gui     # builds dist/gui-experimental.cjs for the desktop app
+npm run validate      # lint, typecheck, npm test and build:gui, in that order
 ```
 
 `npm test` runs the `unit` project (everything except `*.model.test.ts` and `tests/e2e/`); in this repository it ran

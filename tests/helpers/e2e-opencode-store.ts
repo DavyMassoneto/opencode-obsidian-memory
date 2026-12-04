@@ -25,6 +25,7 @@ const StoredConsolidatedSchema = Type.Object({
 const EnvelopeSchema = Type.Object({ type: Type.String() }, { additionalProperties: true })
 
 interface CycleRow {
+  readonly key: string
   readonly type: string
   readonly value: string
 }
@@ -40,6 +41,7 @@ export class MemoryStore {
 
   static open(dbPath: string, sessionID: string): MemoryStore {
     const database = new DatabaseSync(dbPath)
+    database.exec("PRAGMA busy_timeout = 10000")
     const prefix = pluginPrefixOf(database, sessionID)
     return new MemoryStore(database, prefix)
   }
@@ -50,15 +52,16 @@ export class MemoryStore {
 
   values(sessionID: string): CycleRow[] {
     const rows = this.#database
-      .prepare("SELECT value FROM kv WHERE key LIKE ? ORDER BY key ASC")
+      .prepare("SELECT key, value FROM kv WHERE key LIKE ? ORDER BY key ASC")
       .all(`${this.#prefix}session/${sessionID}/cycle/%`)
     const values: CycleRow[] = []
     for (const row of rows) {
+      const key = row.key
       const value = row.value
-      if (typeof value !== "string") continue
+      if (typeof key !== "string" || typeof value !== "string") continue
       const parsed = JSON.parse(value)
       if (!Value.Check(EnvelopeSchema, parsed)) continue
-      values.push({ type: parsed.type, value })
+      values.push({ key, type: parsed.type, value })
     }
     return values
   }

@@ -12,6 +12,7 @@ import {
 
 export const StoredObservationsSchema = Type.Object({
   type: Type.Literal("observations"),
+  allPagesRead: Type.Optional(Type.Literal(true)),
   data: ObservationsRecordedSchema,
 })
 

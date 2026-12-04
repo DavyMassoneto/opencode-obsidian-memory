@@ -2,21 +2,23 @@ import type { SessionDomain, SessionHooks } from "@opencode/plugin/promise/sessi
 import type { StorageDomain } from "@opencode/plugin/promise/storage"
 
 import type { MemoryDataPaths } from "#src/opencode/paths"
-import type { MemorySessionKeeper } from "#src/opencode/session"
+import type { MemorySessionKeeper, TranscriptMessage } from "#src/opencode/session"
 import type { UiPort } from "#src/opencode/ui"
 import type { SessionRecord } from "#src/usecases"
 export type CompactionEvent = SessionHooks["compaction"]
 
-export type RecordsOf = (sessionID: string) => Promise<SessionRecord[]>
+export type RecordsOf = (sessionID: string, messages?: readonly TranscriptMessage[]) => Promise<SessionRecord[]>
 
-export type ObserveBeforeCut = (sessionID: string, until: string, signal: AbortSignal) => Promise<string[]>
-
-export type KeepTokens = () => Promise<number>
+export type ObserveBeforeCut = (
+  sessionID: string,
+  until: string | null,
+  signal: AbortSignal,
+  messages?: readonly TranscriptMessage[],
+) => Promise<string[]>
 
 export interface CompactionWiring {
   records: RecordsOf
   observeBeforeCut: ObserveBeforeCut
-  keepTokens: KeepTokens
 }
 
 export interface CompactionDomain {
@@ -30,10 +32,26 @@ export interface CompactionDeps {
   sessions: MemorySessionKeeper
   ui: UiPort
   domain: CompactionDomain
-  keepTokens: KeepTokens
   records: RecordsOf
   observeBeforeCut: ObserveBeforeCut
 }
+
+export interface CompactionCall {
+  id: string
+  name: string
+  input: string
+}
+
+export interface CompactionCallResult {
+  id: string
+  text: string
+}
+
+export interface AssistantMessageKind {
+  type: "assistant"
+}
+
+export type LiveAssistantMessage = Extract<TranscriptMessage, AssistantMessageKind>
 
 export interface BoundaryRecord {
   expected: string | null

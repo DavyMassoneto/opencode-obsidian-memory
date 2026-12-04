@@ -3,7 +3,10 @@ import { promisify } from "node:util"
 
 export function stopServerProcess(child: ChildProcess, pid: number): Promise<void> {
   const gone = typeof child.exitCode === "number" || typeof child.signalCode === "string"
-  if (gone) return killTree(pid)
+  if (gone) {
+    if (process.platform === "win32") return killTree(pid)
+    return Promise.resolve()
+  }
   const exited = new Promise<void>((resolveExit) => child.once("exit", () => resolveExit()))
   return killTree(pid).then(() => exited)
 }

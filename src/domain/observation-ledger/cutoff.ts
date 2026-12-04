@@ -13,7 +13,9 @@ export function rawTokensSinceLastCompaction(records: SessionRecord[]): number {
   const compactionIndex = records.findLastIndex((record) => record.kind === "compaction")
   const compaction = records[compactionIndex]
   if (compaction?.kind !== "compaction") return sourceTokensFrom(records, 0)
-  const firstKeptIndex = records.findIndex((record) => record.id === compaction.firstKeptEntryId)
+  const { firstKeptEntryId } = compaction
+  if (!firstKeptEntryId) return sourceTokensFrom(records, compactionIndex + 1)
+  const firstKeptIndex = records.findIndex((record) => record.id === firstKeptEntryId)
   if (firstKeptIndex < 0) return sourceTokensFrom(records, compactionIndex + 1)
   return sourceTokensFrom(records, firstKeptIndex)
 }

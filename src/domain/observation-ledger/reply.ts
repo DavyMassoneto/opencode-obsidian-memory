@@ -9,15 +9,25 @@ function singleLine(content: string): string {
   return content.replace(/[\r\n]+/g, " ").trim()
 }
 
+function copyDraft(draft: ObserverDraft, content: string): ObserverDraft {
+  const copy: ObserverDraft = { timestamp: draft.timestamp, content }
+  if (draft.category) copy.category = draft.category
+  if (draft.sourceId) copy.sourceId = draft.sourceId
+  if (draft.quote) copy.quote = draft.quote
+  return copy
+}
+
 function distinctDrafts(drafts: ObserverDraft[]): ObserverDraft[] {
   const seen = new Set<string>()
   const kept: ObserverDraft[] = []
   for (const draft of drafts) {
     const content = singleLine(draft.content)
-    const key = `${draft.timestamp}\u241e${content}`
-    if (content.length === 0 || seen.has(key)) continue
+    if (content.length === 0) continue
+    const normalized = copyDraft(draft, content)
+    const key = JSON.stringify(normalized)
+    if (seen.has(key)) continue
     seen.add(key)
-    kept.push({ timestamp: draft.timestamp, content })
+    kept.push(normalized)
   }
   return kept
 }

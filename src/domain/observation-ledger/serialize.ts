@@ -24,10 +24,6 @@ function labelOf(record: SourceRecord): string {
 }
 
 export function recordText(record: SourceRecord): string {
-  return bodyOf(record)
-}
-
-function bodyOf(record: SourceRecord): string {
   if (record.kind !== "message") return record.text
   return record.parts
     .map(partText)
@@ -35,26 +31,48 @@ function bodyOf(record: SourceRecord): string {
     .join("\n")
 }
 
-function limited(body: string, maxChars: number): string {
-  if (body.length <= maxChars) return body
-  return `${body.slice(0, maxChars)}\n[… ${body.length - maxChars} characters left out]`
+function endOfPart(body: string, start: number, maxChars: number): number {
+  const end = start + maxChars
+  if (end >= body.length) return body.length
+  const window = body.slice(start, end)
+  const line = window.lastIndexOf("\n")
+  if (line >= 0) return start + line + 1
+  const space = window.lastIndexOf(" ")
+  if (space >= 0) return start + space + 1
+  const last = body.charCodeAt(end - 1)
+  if (last >= 0xd800 && last <= 0xdbff) return end - 1
+  return end
 }
 
-function blockOf(record: SourceRecord, maxChars: number): string | null {
-  const body = limited(bodyOf(record), maxChars)
-  if (body.length === 0) return null
-  return `[Source entry id: ${record.id}]\n[${labelOf(record)} @ ${minuteOf(record.localTime)}]: ${body}`
+function* blocksOf(record: SourceRecord, maxChars: number): Generator<string> {
+  const body = recordText(record)
+  const header = `[Source entry id: ${record.id}]\n[${labelOf(record)} @ ${minuteOf(record.localTime)}]: `
+  let start = 0
+  while (start < body.length) {
+    const end = endOfPart(body, start, maxChars)
+    yield header + body.slice(start, end)
+    start = end
+  }
 }
 
-export function chunkText(records: SessionRecord[], range: ChunkRange, maxBlockTokens: number): string {
+export function observerTextPages(records: SessionRecord[], range: ChunkRange, chunkTokens: number): string[] {
   const from = records.findIndex((record) => record.id === range.fromId)
   const to = records.findIndex((record) => record.id === range.coversUpToId)
-  const maxChars = maxBlockTokens * CHARS_PER_TOKEN
-  const blocks: string[] = []
+  if (from < 0 || to < from || chunkTokens < 1) return []
+  const maxChars = chunkTokens * CHARS_PER_TOKEN
+  const pages: string[] = []
+  let page = ""
   for (const record of records.slice(from, to + 1)) {
     if (!isSourceRecord(record)) continue
-    const block = blockOf(record, maxChars)
-    if (block) blocks.push(block)
+    for (const block of blocksOf(record, maxChars)) {
+      if (page && page.length + 2 + block.length > maxChars) {
+        pages.push(page)
+        page = ""
+      }
+      if (page) page += "\n\n"
+      page += block
+    }
   }
-  return blocks.join("\n\n")
+  if (page) pages.push(page)
+  return pages
 }
