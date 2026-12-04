@@ -22,12 +22,21 @@ const StoredConsolidatedSchema = Type.Object({
   data: ObservationsConsolidatedSchema,
 })
 
+const AllPagesReadSchema = Type.Object({ allPagesRead: Type.Literal(true) }, { additionalProperties: true })
+
 const EnvelopeSchema = Type.Object({ type: Type.String() }, { additionalProperties: true })
 
 interface CycleRow {
   readonly key: string
   readonly type: string
   readonly value: string
+}
+
+export interface CycleNamespaceRow {
+  readonly key: string
+  readonly namespace: string
+  readonly type: string
+  readonly allPagesRead: boolean
 }
 
 export class MemoryStore {
@@ -44,6 +53,13 @@ export class MemoryStore {
     database.exec("PRAGMA busy_timeout = 10000")
     const prefix = pluginPrefixOf(database, sessionID)
     return new MemoryStore(database, prefix)
+  }
+
+  static openForPlugin(dbPath: string, pluginID: string): MemoryStore {
+    const database = new DatabaseSync(dbPath)
+    database.exec("PRAGMA busy_timeout = 10000")
+    const encoded = Array.from(pluginID, (character) => character.charCodeAt(0).toString(16).padStart(4, "0"))
+    return new MemoryStore(database, `plugin:${encoded.join("")}:`)
   }
 
   cycleKey(sessionID: string, sequence: number): string {
@@ -64,6 +80,24 @@ export class MemoryStore {
       values.push({ key, type: parsed.type, value })
     }
     return values
+  }
+
+  cycleRowsByNamespace(sessionID: string): CycleNamespaceRow[] {
+    const rows = this.#database
+      .prepare("SELECT key, value FROM kv WHERE key LIKE ? ORDER BY key ASC")
+      .all(`%session/${sessionID}/cycle/%`)
+    const found: CycleNamespaceRow[] = []
+    for (const row of rows) {
+      const key = row.key
+      const value = row.value
+      if (typeof key !== "string" || typeof value !== "string") continue
+      const parsed = JSON.parse(value)
+      if (!Value.Check(EnvelopeSchema, parsed)) continue
+      const namespace = key.slice(0, key.indexOf("session/"))
+      const allPagesRead = Value.Check(AllPagesReadSchema, parsed)
+      found.push({ key, namespace, type: parsed.type, allPagesRead })
+    }
+    return found
   }
 
   append(sessionID: string, sequence: number, envelope: string): void {
@@ -126,6 +160,15 @@ export class MemoryStore {
 
   close(): void {
     this.#database.close()
+  }
+}
+
+export function cycleNamespaceRows(databasePath: string, sessionID: string): CycleNamespaceRow[] {
+  const store = MemoryStore.open(databasePath, sessionID)
+  try {
+    return store.cycleRowsByNamespace(sessionID)
+  } finally {
+    store.close()
   }
 }
 
