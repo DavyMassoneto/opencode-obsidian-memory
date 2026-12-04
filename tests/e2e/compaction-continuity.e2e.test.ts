@@ -127,7 +127,9 @@ test("after /compact the resumed session answers the work facts from the summary
   const inVisibleTail = measureFacts(CONTINUITY_FACTS, visible.text)
   expect(inVisibleTail.hit).toEqual([])
 
-  const coverage = prefixCoverage(transcript, keepIndex, rangesOf(databasePath, sessionID))
+  const ranges = rangesOf(databasePath, sessionID)
+  const coverage = prefixCoverage(transcript, keepIndex, ranges)
+  const drafts = ranges.flatMap((range) => range.observations)
   const sections = summarySections(compaction.summary)
   const objective = sectionOf(compaction.summary, "## Objective")
   const instructions = sectionOf(compaction.summary, "## Instructions")
@@ -161,6 +163,8 @@ test("after /compact the resumed session answers the work facts from the summary
       keepRecordIndex: keepIndex,
       factsInSummary: `${factsInSummary.hit.length}/${factsInSummary.total}`,
       missedInSummary: factsInSummary.missed,
+      absentFromObserverText: measureFacts(CONTINUITY_FACTS, drafts.map((item) => item.content).join("\n")).missed,
+      absentFromEvidence: measureFacts(CONTINUITY_FACTS, drafts.map((item) => item.evidence).join("\n")).missed,
       factsInFactualSections: `${factsInFactual.hit.length}/${factsInFactual.total}`,
       missedInFactualSections: factsInFactual.missed,
       sectionChars: {

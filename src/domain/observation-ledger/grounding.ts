@@ -2,6 +2,7 @@ import { FACTUAL_CATEGORIES } from "./constants.ts"
 import { isSourceRecord } from "./records.ts"
 import { recordText } from "./serialize.ts"
 import { isActionable, isGated, isProposalContent } from "./task-state.ts"
+import { inventoryExcerpt } from "./tool-evidence.ts"
 import type { ChunkRange, GroundedDraft, ObserverDraft, SessionRecord, SourceRecord } from "./types.ts"
 import { containsUserQuote, spacedEvenly } from "./user-messages.ts"
 
@@ -96,11 +97,7 @@ function toolOutput(record: SourceRecord): string {
 function toolEvidence(draft: ObserverDraft, record: SourceRecord): string {
   if (!isFactualCategory(draft.category)) return ""
   if (typeof draft.quote !== "string") return ""
-  const output = toolOutput(record)
-  if (!containsUserQuote(output, draft.quote)) return ""
-  const line = lineContaining(output, draft.quote)
-  if (line.length > 0) return line
-  return spacedEvenly(draft.quote)
+  return inventoryExcerpt(toolOutput(record), draft.quote)
 }
 
 function stripDraft(draft: ObserverDraft): GroundedDraft {

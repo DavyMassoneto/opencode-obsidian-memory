@@ -22,7 +22,9 @@ and asked the user to confirm the instructions and facts against the earlier mes
 
 OpenCode kept the conversation from `msg_24020cc5e0013KHUceKZseFZSA`. The plugin's predicted boundary was a
 different message. On this particular replay all four source records before the host boundary were inside an
-observed range: a recorded range did not mean the complete tool output had reached the observer.
+observed range. In 0.1.2 the observer received only the first 6,000 characters of each long result at this setting.
+The workflow, artifact names and cleanup check came after that limit: a recorded range did not mean the observer
+had seen the whole result.
 
 The separate [storage scenario](../tests/e2e/observation-storage.e2e.test.ts) exercised a session with 120 existing
 ledger entries. The unpatched plugin overwrote `cycle/000101` instead of appending beyond the last entry. Neither
@@ -64,5 +66,5 @@ npm run test:e2e -- tests/e2e/observation-storage.e2e.test.ts
 
 Use the same test checkout and recording for both packages. Set `E2E_MEMORY_PACKAGE` to the absolute path of an
 installed 0.1.2 checkout for the baseline; unset it to use the current worktree. Both runs use temporary projects,
-vaults and databases. `Continuity` reports the fact counts, actual kept boundary and coverage; `Resume` reports
-which values the model could recover.
+vaults and databases. `Continuity` reports the actual kept boundary and coverage, and distinguishes values in the
+observer's stored text, source evidence and rendered summary. `Resume` reports which values the model recovered.

@@ -1,7 +1,7 @@
 import Type from "typebox"
 import { Value } from "typebox/value"
 
-import { ObservationsRecordedSchema } from "#src/domain"
+import { type ObservationsRecorded, ObservationsRecordedSchema } from "#src/domain"
 import { recordIndexOf, sourceRecordsOf } from "./e2e-compaction-continuity-records.ts"
 import { AssistantMessageSchema } from "./e2e-opencode-schemas.ts"
 import { toolParts } from "./e2e-opencode-session.ts"
@@ -92,15 +92,15 @@ export function serializedFrom(messages: readonly SessionMessage[], from: number
     .join("\n")
 }
 
-export function rangesOf(databasePath: string, sessionID: string): ObservedRange[] {
+export function rangesOf(databasePath: string, sessionID: string): ObservationsRecorded[] {
   const store = MemoryStore.open(databasePath, sessionID)
   try {
-    const ranges: ObservedRange[] = []
+    const ranges: ObservationsRecorded[] = []
     for (const row of store.values(sessionID)) {
       if (row.type !== "observations") continue
       const parsed = JSON.parse(row.value)
       if (!Value.Check(RecordedEnvelopeSchema, parsed)) continue
-      ranges.push({ fromId: parsed.data.fromId, coversUpToId: parsed.data.coversUpToId })
+      ranges.push(parsed.data)
     }
     return ranges
   } finally {

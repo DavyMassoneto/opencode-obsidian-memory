@@ -133,6 +133,69 @@ describe("earlier work in a branch summary", () => {
   })
 })
 
+describe("tool evidence excerpts", () => {
+  function toolDraft(quote: string): ObserverDraft {
+    return { timestamp: "2026-10-26 13:56", content: "read result", category: "artifact", sourceId: "t3", quote }
+  }
+
+  function recordsWith(output: string): SessionRecord[] {
+    return [userRecord("u1", "go", 3), toolResultRecord("t3", "read", output, 20)]
+  }
+
+  it("keeps numbered inventory fields and stops before a repeated numbered log", () => {
+    const output = [
+      "1: release channel: stable",
+      "2: api version: 1.4.0",
+      "3: web version: 2.7.0-rc.1",
+      "4: artifact name: bundle-alpha.tgz",
+      "5: log: step 1 done",
+      "6: log: step 2 done",
+    ].join("\n")
+    const [grounded] = groundTaskObservations([toolDraft("2.7.0-rc.1")], recordsWith(output), chunkRange("u1", "t3"))
+
+    expect(grounded?.evidence).toContain("2: api version: 1.4.0")
+    expect(grounded?.evidence).toContain("3: web version: 2.7.0-rc.1")
+    expect(grounded?.evidence).toContain("4: artifact name: bundle-alpha.tgz")
+    expect(grounded?.evidence).not.toContain("log: step")
+  })
+
+  it("does not certify an over-long single-line result as limited evidence", () => {
+    const output = `note: ${"x".repeat(400)}`
+    const [grounded] = groundTaskObservations([toolDraft("xxxx")], recordsWith(output), chunkRange("u1", "t3"))
+
+    expect(grounded?.evidence).toBeUndefined()
+    expect(grounded?.provenance).toBeUndefined()
+  })
+
+  it("always includes the cited field even when neighbors exceed the excerpt budget", () => {
+    const output = [
+      "1: api version: 1.4.0",
+      `2: web version: ${"y".repeat(95)}`,
+      `3: artifact name: ${"z".repeat(95)}`,
+      `4: build id: ${"w".repeat(95)}`,
+    ].join("\n")
+    const [grounded] = groundTaskObservations([toolDraft("1.4.0")], recordsWith(output), chunkRange("u1", "t3"))
+
+    expect(grounded?.evidence).toContain("1: api version: 1.4.0")
+  })
+
+  it("does not pull a repeated numbered log sequence into the excerpt", () => {
+    const output = "job step: completed 41\njob step: completed 42\njob step: completed 43"
+    const [grounded] = groundTaskObservations([toolDraft("completed 41")], recordsWith(output), chunkRange("u1", "t3"))
+
+    expect(grounded?.evidence).toBe("job step: completed 41")
+  })
+
+  it("does not pull prose between fields into the excerpt", () => {
+    const output = "api version: 1.4.0\nplease approve the release\nweb version: 2.7.0-rc.1"
+    const [grounded] = groundTaskObservations([toolDraft("1.4.0")], recordsWith(output), chunkRange("u1", "t3"))
+
+    expect(grounded?.evidence).toBe("api version: 1.4.0")
+    expect(grounded?.evidence).not.toContain("please approve")
+    expect(grounded?.evidence).not.toContain("2.7.0-rc.1")
+  })
+})
+
 describe("observations carrying a classification", () => {
   it("keeps the category, the cited source, its position and the quote's position when an id is assigned", () => {
     const grounded = groundTaskObservations([firstInstruction, artifactDraft], records, range)

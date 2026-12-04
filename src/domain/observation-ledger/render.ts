@@ -131,10 +131,17 @@ function showsToolProvenance(item: LedgerObservation): boolean {
   return item.origin === "unverified"
 }
 
+function toolLine(item: LedgerObservation, evidence: string): string {
+  const read = `${ORIGIN_MARKS.tool} ${evidence}`
+  if (item.content === evidence) return read
+  if (evidence.includes(item.content)) return read
+  return `${read} (observer note, not certified: ${item.content})`
+}
+
 function presentedLine(item: LedgerObservation): string {
   if (isAnchoredUserOrder(item)) return effectiveContent(item)
   const evidence = item.evidence
-  if (showsToolProvenance(item) && typeof evidence === "string") return `${ORIGIN_MARKS.tool} ${evidence}`
+  if (showsToolProvenance(item) && typeof evidence === "string") return toolLine(item, evidence)
   return presentedContent({ ...item, content: effectiveContent(item) })
 }
 

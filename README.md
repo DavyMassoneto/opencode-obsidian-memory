@@ -150,7 +150,8 @@ any part of the cut has only that older coverage, OpenCode writes the summary.
 The block includes the sections for which the session has evidence: a short journey, the objective, instructions
 (quoted in the order the user wrote them), work state, artifacts, pending work, the memory map, chronological
 observations and consolidated records kept for detail. `[as returned by a tool]` quotes what a tool returned; it
-is evidence of the result, not user approval. Other origin marks distinguish material read or written by the
+is evidence of the result, not user approval. If a quote supports only part of an observation, the rest remains
+an observer note, not part of the quote. Other origin marks distinguish material read or written by the
 assistant from unchecked or unconfirmed user attribution and from the user's earlier words. The memory map
 lists the permanent notes by path and type, with `don't forget` marked, and leaves their bodies to `memory_get`.
 Compaction is built from the session's own records and does not wait for the consolidator, so work keeps a checkpoint

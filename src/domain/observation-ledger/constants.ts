@@ -117,6 +117,12 @@ export const ACTIONABLE_CATEGORIES = ["objective", "instruction", "pending"]
 
 export const FACTUAL_CATEGORIES = ["done", "verification", "artifact"]
 
+export const EXCERPT_FIELDS = 4
+
+export const EXCERPT_CHARS = 320
+
+export const FIELD_SEPARATOR = "; "
+
 export const GATED_CATEGORIES = ["objective", "instruction"]
 
 export const ACTIVE_ORIGINS = ["user", "unverified"]

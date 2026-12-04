@@ -138,48 +138,6 @@ describe("rectified assistant proposals", () => {
   })
 })
 
-describe("tool provenance", () => {
-  const read: LedgerObservation = {
-    ...observation("2026-10-26T13:41:00", "cleanup reduced entries from 213 to 122."),
-    origin: "unverified",
-    category: "verification",
-    sourceId: "t2",
-    sourceIndex: 3,
-    quote: "cleanup: 213 -> 122",
-    evidence: "cleanup: 213 -> 122",
-    provenance: "tool",
-  }
-
-  it("credits a grounded tool fact to the tool instead of calling its origin unverified", () => {
-    const summary = renderCompactionSummary({
-      journey: "",
-      map: "",
-      observations: [read],
-      corrections: [],
-    })
-
-    const work = sectionOf(summary, "## Work state")
-    expect(work).toContain("[as returned by a tool] cleanup: 213 -> 122")
-    expect(work).not.toContain("[origin unverified]")
-    expect(summary).not.toContain("cleanup reduced entries from 213 to 122.")
-  })
-
-  it("does not let the tool provenance override an explicit rectification", () => {
-    const corrected: LedgerObservation = { ...read, origin: "material" }
-
-    const summary = renderCompactionSummary({
-      journey: "",
-      map: "",
-      observations: [corrected],
-      corrections: [],
-    })
-
-    const work = sectionOf(summary, "## Work state")
-    expect(work).toContain("[not said by the user] cleanup reduced entries from 213 to 122.")
-    expect(summary).not.toContain("[as returned by a tool]")
-  })
-})
-
 describe("unverified markers", () => {
   it("keeps the mark when the observation is not a direct user citation", () => {
     const unverified: LedgerObservation = {
