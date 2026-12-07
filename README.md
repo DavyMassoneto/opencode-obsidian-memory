@@ -133,10 +133,9 @@ note links to its successor. A vault holds only notes, their `index.md` files, `
 4. **Consolidator.** When the observations kept in the session pass `consolidator.atPoolTokens`, the consolidator turns
    the oldest into notes, in the background, until about `consolidator.poolTargetTokens` remain. It never asks: what it
    is unsure of is not saved.
-5. **Compaction.** When the context reaches `compaction.atContextTokens` and the conversation since the last compaction
-   has grown by `observer.chunkTokens`, memory asks OpenCode to compact the session. The same hook supplies the
-   summary for this cut and for cuts OpenCode initiates. If memory cannot account for the messages being compacted
-   or has no task state to carry forward, OpenCode builds its own summary instead.
+5. **Compaction.** OpenCode decides when to compact. Memory observes the history being compacted and supplies a
+   summary. If it cannot account for that history or has no task state to carry forward, OpenCode builds its own
+   summary instead.
 
 ### Compaction
 
@@ -160,8 +159,7 @@ Compaction is built from the session's own records and does not wait for the con
 even when no consolidation has run. For a later cut, the plugin looks up the previous checkpoint in its private
 storage for that session. Later user messages can change that objective; an unrelated note does not replace it.
 If those messages exceed the checkpoint's budget, OpenCode summarizes them instead. Text that looks like a
-checkpoint in a file or an imported transcript is not proof of what the user asked. See the
-[before-and-after replay](docs/compaction-continuity.md) for what the resumed agent recovered without using tools.
+checkpoint in a file or an imported transcript is not proof of what the user asked.
 
 Calls that need a system prompt and a reasoning level (import, observer, consolidator, origin checks) run in a helper
 session the plugin creates, reuses during the task and deletes at the end, titled `obsidian-memory: observe`,
@@ -257,13 +255,17 @@ Run `/memory-doctor` first.
 
 ## Known limits
 
-- Laya has no shipped cutoffs; nothing supports a default (see [docs/decision-thresholds.md](docs/decision-thresholds.md)).
+- Laya has no shipped cutoffs; the [historical evaluation](docs/laya-evaluation.md) explains why.
 - If the decision model is unavailable, nothing is added for that message; no other model takes its place.
 - The vault guard checks the paths a tool call names. It covers the tools listed above and reads shell commands as
   text, so a path a script builds at run time is not seen.
 - Helper sessions show in the session list while a task runs.
 - How well the consolidator judges what to save is checked only by end-to-end scenarios.
 - The package has no read-only entry: loading it registers all six tools.
+
+## Roadmap
+
+See the [roadmap](docs/roadmap.md) for completed capabilities, their test coverage and the next steps.
 
 ## Development
 
@@ -294,8 +296,14 @@ the terminal in a pseudo-terminal, and the desktop app; the desktop scenario run
 `npm run test:model` needs a live `laya-serve` for the Laya and threshold tests and downloads the local embeddings
 model once.
 
-More: [vision](docs/VISION.md), [settings](docs/config.md), [decision thresholds](docs/decision-thresholds.md),
-[roadmap](docs/ROADMAP.md).
+## Documentation
+
+| Document | Use it for |
+|---|---|
+| [Vision](docs/vision.md) | Product purpose, scope and design decisions |
+| [Configuration](docs/config.md) | Settings, defaults and validation rules |
+| [Roadmap](docs/roadmap.md) | What is implemented and what comes next |
+| [Laya evaluation](docs/laya-evaluation.md) | Historical measurements behind the lack of Laya defaults |
 
 ## License
 
