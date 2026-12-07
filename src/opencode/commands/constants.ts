@@ -128,7 +128,7 @@ export const CUTOFF_SOURCES = new Map<string, string>([
   ["missing", "missing"],
 ])
 
-export const CUTOFFS_HINT = "set both cutoffs in /memory-setup, see docs/decision-thresholds.md"
+export const CUTOFFS_HINT = "set both cutoffs in /memory-setup, see docs/config.md#decision-models"
 
 export const MODELS_HEADING = "Models:"
 
