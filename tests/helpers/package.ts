@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
@@ -29,7 +29,9 @@ export async function installedPackage() {
   };
   try {
     await npm(["pack", "--ignore-scripts", "--pack-destination", root]);
-    await npm(["install", "--offline", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
+    await copyFile("package.json", join(root, "package.json"));
+    await copyFile("package-lock.json", join(root, "package-lock.json"));
+    await npm(["install", "--offline", "--omit=dev", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
     return { path: join(root, "node_modules", "opencode-obsidian-memory"), stop: () => rm(root, { recursive: true, force: true }) };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
