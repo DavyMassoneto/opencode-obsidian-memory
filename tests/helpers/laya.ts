@@ -4,6 +4,8 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { vaultFixture } from "./disk.ts";
+import { stopProcessTree } from "./processes.ts";
+import { inspectWindowsHandles } from "./windows-handles.ts";
 
 export async function startLaya() {
   const sharedEndpoint = process.env.MEMORY_TEST_LAYA_ENDPOINT;
@@ -32,7 +34,7 @@ export async function startLaya() {
   const child = spawn("uv", ["run", "--no-project", "--python", "3.12",
     ...(process.platform === "darwin" ? [] : ["--index", "https://download.pytorch.org/whl/cpu"]),
     "--with", "laya[serve]==0.4.8", "laya-serve"], {
-    cwd: root,
+    cwd: root, detached: process.platform !== "win32",
     env: {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
       HOME: home, USERPROFILE: home, XDG_CACHE_HOME: cache, HF_HOME: join(cache, "huggingface"),
@@ -44,10 +46,8 @@ export async function startLaya() {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const stop = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGTERM");
-      await once(child, "exit", { signal: AbortSignal.timeout(10000) });
-    }
+    await inspectWindowsHandles(root);
+    await stopProcessTree(child);
   };
   try {
     await new Promise<void>((resolve, reject) => {
