@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
+import { z } from "zod";
 
 export async function installedPackage() {
   const temporary = await realpath(tmpdir());
@@ -25,13 +26,14 @@ export async function installedPackage() {
     if (!cli) throw new Error("Run the package scenario through npm");
     const result = await promisify(execFile)(process.execPath, [cli, ...args], { env, timeout: 60000 });
     console.log(JSON.stringify({ phase: `package-${args[0]}`, seconds: (performance.now() - started) / 1000 }));
+    if (args[0] === "install") console.log(result.stdout.trim());
     return result;
   };
   try {
     await npm(["pack", "--ignore-scripts", "--pack-destination", root]);
-    await copyFile("package.json", join(root, "package.json"));
-    await copyFile("package-lock.json", join(root, "package-lock.json"));
-    await npm(["install", "--offline", "--omit=dev", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
+    const manifest = z.object({ dependencies: z.record(z.string(), z.string()), peerDependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile("package.json", "utf8")));
+    const dependencies = await Promise.all(Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).map((name) => realpath(join("node_modules", name))));
+    await npm(["install", "--offline", "--install-links=false", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", ...dependencies, join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
     return { path: join(root, "node_modules", "opencode-obsidian-memory"), stop: () => rm(root, { recursive: true, force: true }) };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
