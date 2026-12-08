@@ -46,8 +46,11 @@ export async function startLaya() {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const stop = async () => {
-    await inspectWindowsHandles(root);
-    await stopProcessTree(child);
+    try {
+      await inspectWindowsHandles(root);
+    } finally {
+      await stopProcessTree(child);
+    }
   };
   try {
     await new Promise<void>((resolve, reject) => {

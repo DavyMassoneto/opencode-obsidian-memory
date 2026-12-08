@@ -70,7 +70,14 @@ export class MemoryRecall {
             selected = selectRecall(gate, cutoffs, candidates, ledger.read(this.sessionID).state.loaded, config.context.budgetChars);
             if (unscorable) notice = `${unscorable} memory notes could not be scored and were not loaded.`;
           }
-        } catch {
+        } catch (error) {
+          if (process.env.MEMORY_TEST_FAILURE_DIAGNOSTICS === "1") {
+            let problem = error instanceof Error ? error.message : "Unknown recall failure";
+            for (const key of [process.env.OMNIROUTE_API_KEY, process.env.TYPESAFE_API_KEY]) {
+              if (key) problem = problem.replaceAll(key, "[REDACTED]");
+            }
+            console.error("Memory recall failure", problem);
+          }
           notice = "Memory recall is unavailable; no alternate decision or embeddings model was used.";
         }
       }
