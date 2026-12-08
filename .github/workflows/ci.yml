@@ -1,0 +1,48 @@
+name: Verification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.ref_type == 'branch' && (github.head_ref || github.ref_name) != github.event.repository.default_branch && !startsWith(github.head_ref || github.ref_name, 'release') && format('branch-{0}', github.head_ref || github.ref_name) || format('protected-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && (github.head_ref || github.ref_name) != github.event.repository.default_branch && !startsWith(github.head_ref || github.ref_name, 'release') }}
+
+jobs:
+  complete-acceptance:
+    name: Windows backend, all model and host scenarios once
+    runs-on: windows-latest
+    timeout-minutes: 5
+    env:
+      OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
+      OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - uses: astral-sh/setup-uv@v6
+      - id: cache-path
+        shell: pwsh
+        run: node scripts/develop.mjs node scripts/ci-cache.mjs "$env:GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.cache-path.outputs.npm }}
+          key: npm-content-v1-${{ runner.os }}-${{ runner.arch }}-node22.19-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-content-v1-${{ runner.os }}-${{ runner.arch }}-node22.19-
+      - run: node scripts/develop.mjs node scripts/verify.mjs
+
+  desktop-acceptance:
+    name: Linux ARM64 Desktop GUI with real Xvfb and OCR
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - run: node scripts/desktop-test.mjs

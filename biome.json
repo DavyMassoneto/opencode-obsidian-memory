@@ -1,0 +1,49 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.3.8/schema.json",
+  "root": true,
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "recommended": false,
+      "suspicious": { "noExplicitAny": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/domain/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/services/**", "**/usecases/**", "**/opencode/**"], "message": "Domain imports no upper layer." }] }
+      } } } }
+    },
+    {
+      "includes": ["src/services/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/usecases/**", "**/opencode/**"], "message": "Services import domain, never usecases or host." }] }
+      } } } }
+    },
+    {
+      "includes": ["src/usecases/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/opencode/**"], "message": "Usecases access domain through services and never import host." }] }
+      } } } }
+    },
+    {
+      "includes": ["src/opencode/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/services/**"], "message": "Host entry points go through usecases." }] }
+      } } } }
+    },
+    {
+      "includes": ["src/shared/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/services/**", "**/usecases/**", "**/opencode/**"], "message": "Shared imports no product layer." }] }
+      } } } }
+    }
+  ]
+}
