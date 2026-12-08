@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { vaultFixture } from "./disk.ts";
 import { stopProcessTree } from "./processes.ts";
-import { inspectWindowsHandles } from "./windows-handles.ts";
 
 export async function startLaya() {
   const sharedEndpoint = process.env.MEMORY_TEST_LAYA_ENDPOINT;
@@ -46,11 +45,7 @@ export async function startLaya() {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const stop = async () => {
-    try {
-      await inspectWindowsHandles(root);
-    } finally {
-      await stopProcessTree(child);
-    }
+    await stopProcessTree(child);
   };
   try {
     await new Promise<void>((resolve, reject) => {
