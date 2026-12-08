@@ -29,7 +29,7 @@ export async function installedPackage() {
   };
   try {
     await npm(["pack", "--ignore-scripts", "--pack-destination", root]);
-    await npm(["install", "--prefer-offline", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
+    await npm(["install", "--offline", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
     return { path: join(root, "node_modules", "opencode-obsidian-memory"), stop: () => rm(root, { recursive: true, force: true }) };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
