@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -20,20 +20,27 @@ if (process.argv.includes("--installed")) {
     if (installed !== version) throw new Error(`Installed dependency mismatch: ${name} ${installed} != ${version}`);
   }
 }
-const phase = (name, command, args, env = process.env) => {
+const phase = async (name, command, args, env = process.env) => {
   const start = performance.now();
   console.log(JSON.stringify({ phase: name, state: "start", elapsedSeconds: (start - started) / 1000 }));
-  const result = spawnSync(command, args, { env, stdio: "inherit", timeout: Math.max(1, Math.floor(300000 - (start - started))) });
+  const result = await new Promise((resolve) => {
+    const child = spawn(command, args, { env, stdio: "inherit", timeout: Math.max(1, Math.floor(300000 - (start - started))) });
+    child.once("error", (error) => resolve({ status: null, error }));
+    child.once("close", (status) => resolve({ status }));
+  });
   console.log(JSON.stringify({ phase: name, state: "end", seconds: (performance.now() - start) / 1000, exit: result.status, error: result.error?.message }));
-  if (result.error || result.status !== 0) process.exit(result.status || 1);
+  if (result.error || result.status !== 0) throw new Error(`Verification phase ${name} failed`);
 };
-if (!process.argv.includes("--installed")) phase("install", process.execPath, [npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"]);
+if (!process.argv.includes("--installed")) await phase("install", process.execPath, [npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"]);
 const env = { ...process.env, ...(offline ? { npm_config_offline: "true" } : {}) };
-for (const name of ["test", "lint", "typecheck", "build"]) phase(name, process.execPath, [npm, "run", name], env);
-if (!offline) phase("local-models", process.execPath, [npm, "run", "test:model"], env);
-phase(offline || local ? "host-without-inference" : "all-host-scenarios", process.execPath, [npm, "run", offline || local ? "test:host" : "test:e2e"], env);
+for (const name of ["test", "lint", "typecheck", "build"]) await phase(name, process.execPath, [npm, "run", name], env);
+const scenarios = await Promise.allSettled([
+  ...(!offline ? [phase("local-models", process.execPath, [npm, "run", "test:model"], env)] : []),
+  phase(offline || local ? "host-without-inference" : "all-host-scenarios", process.execPath, [npm, "run", offline || local ? "test:host" : "test:e2e"], env),
+]);
+for (const result of scenarios) if (result.status === "rejected") throw result.reason;
 if (process.argv.includes("--desktop")) {
-  phase("desktop", process.execPath, ["scripts/desktop-test.mjs", "--inside-container"], env);
+  await phase("desktop", process.execPath, ["scripts/desktop-test.mjs", "--inside-container"], env);
 }
 const seconds = (performance.now() - started) / 1000;
 if (process.platform === "linux" && existsSync("/sys/fs/cgroup/memory.peak")) {
