@@ -1,28 +1,6 @@
-import { defineConfig } from "vite"
+import { defineConfig } from "vite";
+import { gui } from "@opencode/plugin/gui/vite";
 
 export default defineConfig({
-  build: {
-    outDir: "dist",
-    emptyOutDir: true,
-    lib: {
-      entry: "src/gui/gui.ts",
-      formats: ["cjs"],
-      fileName: "gui-experimental",
-    },
-    rollupOptions: {
-      external: [
-        "@opencode/client",
-        "@opencode/client/effect",
-        "@opencode/plugin/gui",
-        "@opencode/plugin/gui/main",
-        "@opencode/plugin/rpc",
-        "@opencode/schema/rpc",
-        "effect",
-        "solid-js",
-        "solid-js/store",
-        "solid-js/web",
-        "electron",
-      ],
-    },
-  },
-})
+  plugins: [gui({ entry: "src/opencode/gui.tsx", outFile: "dist/gui-experimental.cjs" })],
+});
