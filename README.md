@@ -1,302 +1,77 @@
 # opencode-obsidian-memory
 
-Long-term memory for the [OpenCode](https://opencode.ai) coding agent, stored as Markdown notes in
-[Obsidian](https://obsidian.md) vaults.
+Durable memory for OpenCode V2, stored as editable Obsidian Markdown notes.
 
-OpenCode forgets everything when a session ends. With this plugin it keeps what matters (your preferences, the rules
-and decisions of each project, lessons from past mistakes) and brings it back when it helps. You can read and edit
-every note in Obsidian.
+The implementation is present in this orphan worktree; full remote-model acceptance is blocked. This is not an approved replacement or a release.
 
-This is the OpenCode V2 port of `pi-obsidian-memory`. OpenCode V1 is not supported.
+## Verified slice
 
-## Requirements
+- The server package loads through OpenCode's normal `plugins` entry.
+- `memory_add`, `memory_get`, `memory_update`, `memory_search`, `memory_archive` and `memory_succeed` operate on real vault files.
+- Search combines SQLite FTS5 words with actual local multilingual E5 embeddings and refreshes from the real files.
+- Notes retain ULIDs, dated metadata and replacement wikilinks. Retired notes move to `archive/` with their topic folders.
+- The vault guard refuses named vault paths and resolved symlink aliases in file-tool calls. Shell commands are inspected as text, not executed by the guard.
+- Configuration is strict, supports the documented legacy migrations, and checks the snapshot before publication.
+- Physical vault/config/index identities are checked through real symlink ancestors before reading or publishing configuration.
+- Root and nested folder indexes, twelve editable templates and `Memory.base` are generated without overwriting user-edited assets.
+- Replacement publication has a persistent typed journal: conflicting preexisting archives are rejected before changing the original, and interrupted writes can resume only from their verified publications.
+- The deterministic conversation core validates literal citations and page coverage, preserves full original user/system instructions, and persists per-session snapshots, observations and checkpoints in SQLite with optimistic concurrency.
+- `/memory-setup` repairs configuration with explicit publication consent and edits settings; `/memory-init` registers the current project without moving vaults.
+- `/memory-doctor` diagnoses real vault files and completes blank notes only after explicit answers. It checks Jev's active catalog without a remote probe and runs an actual diagnostic inference when Laya is selected.
+- `/memory-export` writes one ZIP with global and current-project vault bytes, including archives and Obsidian assets; collisions, symlinks and destinations inside registered vaults are refused.
+- Command forms run in the real host without inference or provider credentials. The terminal part answers export through its own dialogs in a real private pseudo-terminal.
+- The actual OpenCode Desktop 2.4.1 Linux release answers export through its own dialogs on a private Xvfb display in an unmounted container; the ZIP's exact CRLF bytes are checked afterwards.
+- A tarball produced by `npm pack` is installed in a temporary profile and loaded by the real host; its setup command publishes settings on disk.
+- `/memory-import` reads real UTF-8 `.memory/` files without changing them and calls the configured consolidator through a real helper session. Proposals require literal source quotes, page hashes and unchanged configuration/source snapshots. Empty imports create no helper.
+- Initial context, observer, consolidation and compaction are connected to OpenCode's public hooks and real paginated history. Compaction preserves full original user/system instructions without waiting for a model or the consolidator.
+- Recall publishes only the current prompt's complete selected notes within `context.budgetChars`; pinned notes stay outside that budget. Earlier cached recall stays beside its original visible prompt in request history and survives checkpoints, not in an accumulated current system block.
+- Pending consolidation reconciles current destinations and limits with its planned identities. Verified published bytes remain at their original roots; only unpublished notes are retargeted. Incompatible limits retain an explicit pending problem and published effects until compatible settings allow completion.
+- Actual Laya 0.4.8 and E5 ran through the real host context hook and loaded a vault note while conversation inference was denied. Laya still ships no cutoffs; tests explicitly supply their own.
+- Typed RPC carries processing phases and acknowledged notices to the TUI and GUI. Without an acknowledgement, a non-resuming native notice waits for the next session wake; delivered notices are removed from model contexts and observation sources.
 
-| What | Why | Required? |
-|---|---|---|
-| [OpenCode](https://opencode.ai) V2 | Runs the plugin. Built against `@opencode/plugin` 2.4.1. | Yes |
-| Node 22.19 or later | The plugin runs on it (`engines` in `package.json`). | Yes |
-| A chat model in OpenCode | The observer, the consolidator and the memory agent run on it. | For memory in vaults |
-| A TypeSafe key and a `typesafe` decision model in the catalog | Jev decides which notes help each message. | Strongly recommended |
-| [Obsidian](https://obsidian.md) | Reading and editing the notes. | No: notes are plain Markdown |
+The real-model scenarios exercise the six tools and the host's actual `read` tool. They do not simulate OpenCode, a model or filesystem.
 
-Without a decision model no notes are added to your messages; without a config file the plugin still observes and
-compacts the session with the model in use, and writes nothing to a vault.
+## Acceptance still blocked
 
-## Install
+The live OmniRoute/Jev acceptance scenarios for import, observer/consolidation, complete conversational compaction and Jev recall remain enabled but have not been rerun with the rejected credentials. No replacement model or credential is used.
 
-Add the package to the `plugins` array of `opencode.jsonc` (global, in `~/.config/opencode`, or per project), or run:
+`memory_get` reads note paths and folder indexes (`""` is the root). Setup can create or attach a vault. Desktop export passed on Linux. Windows validation is available through GitHub Actions `windows-latest`, not dependent on another user-held machine. Its execution is coordinated separately; no commit or push was made here. This implementation is not ready to replace the installed product before its remote-model acceptance passes.
 
-```bash
-opencode plugin add opencode-obsidian-memory
-```
-
-`opencode plugin add` installs the package and writes it into the global configuration. Until the package is on npm,
-put the checked-out folder in `plugins` instead — the end-to-end tests load it that way:
-
-```jsonc
-{
-  "plugins": ["<path to the opencode-obsidian-memory folder>"]
-}
-```
-
-The terminal and desktop parts need no separate registration: OpenCode loads the package's `./tui` export in the
-terminal and its `./gui-experimental` bundle in the desktop app, from the same entry; the terminal and desktop
-end-to-end scenarios configure nothing but `plugins`.
-
-### Jev
-
-Per-message memory asks OpenCode for the decision model `typesafe/jev-1.14.0` (a fixed version; it was served as
-`jev-latest` before TypeSafe stopped accepting that name) through OpenCode's own model catalog. The provider entry the
-plugin needs, and that the end-to-end tests use, is:
-
-```jsonc
-{
-  "providers": {
-    "typesafe": {
-      "name": "TypeSafe",
-      "env": ["TYPESAFE_API_KEY"],
-      "package": "@opencode/ai/providers/typesafe-ai",
-      "settings": { "baseURL": "https://api.typesafe.ai/v1" },
-      "models": {
-        "jev-1.14.0": {
-          "name": "Jev 1.14.0",
-          "package": "@opencode/ai/providers/typesafe-ai/decisions",
-          "type": "decision",
-          "limit": { "context": 64000, "output": 0 }
-        }
-      }
-    }
-  }
-}
-```
-
-The key comes from `TYPESAFE_API_KEY`, declared in the provider entry's `env`; it is never written to this package's
-config. `/memory-doctor` says when the catalog has no such model or the provider is not active.
-
-### Laya
-
-Laya is the local alternative: a `laya-serve` on `http://127.0.0.1:8000/v1/systemone` (the default endpoint, model
-`multilingual`, `maxTokens` 8192, `headMaxTokens` 192). Laya ships no cutoffs: you set the gate and the relevance cutoff
-in `/memory-setup`, otherwise per-message memory stays off and the session says so. Choosing Laya in `/memory-setup`
-asks for the endpoint.
-
-## First run
-
-1. Run `/memory-setup`. It asks for the chat model of the observer and the consolidator (one answer fills both), the
-   chat model of the memory agent, whether the global vault is a new folder or an existing one, and its path; then it
-   shows what leaves the machine and writes the config and the vault.
-2. Run `/memory-init` in a project folder to give that project its own vault. A folder without a project vault uses
-   the global vault only.
-3. Use OpenCode as usual. Say "remember that …" to save something at once; the rest is saved as the session grows.
-
-Run `/memory-setup` again at any time to open the settings screen. Each question goes to the client's own dialog: the
-terminal part and the desktop part have theirs; elsewhere it is OpenCode's question form.
-
-## How it works
-
-### Two vaults
-
-- **Global vault:** about you — how to address you, your preferences, your patterns.
-- **Project vault:** about one project — its rules, decisions, facts, open issues.
-
-Each note holds one point. Its file name is the statement (for example `pnpm/Use pnpm, never npm.md`), the body has the
-detail, and the frontmatter says what kind of memory it is:
-
-```markdown
----
-id: 01JABCDE7XKQ2M9V3RTN8WPZ5F
-type: rule
-created: 2026-10-04
-updated: 2026-10-04
-dontForget: true
----
-
-Use pnpm for every install and script. In CI: `pnpm install --frozen-lockfile`.
-```
-
-Types: `rule`, `procedure`, `constraint`, `fact`, `issue`, `question`, `decision`, `lesson`, `goal`, `risk`, `idea`,
-`reference`. Notes are written in English. A note is never deleted: retiring it moves it to `archive/`, and a replaced
-note links to its successor. A vault holds only notes, their `index.md` files, `_templates/` and `Memory.base`.
-
-### During a session
-
-1. **Session start.** Every note marked `dontForget: true` is loaded into the system prompt in full, and the memory map
-   (the names of the notes in both vaults) is added, sized by `compaction.mapTokens`.
-2. **Each message.** Jev decides whether stored memory would help. If yes, memory searches the vaults, reads the hits,
-   and Jev scores the notes; the notes that help are added right after your message, within `context.budgetChars`.
-3. **Observer.** Each time a step or an execution ends, the observer reads the new stretch of conversation with the
-   observer model and saves dated observations in the session. A stretch is read in pages of about
-   `observer.chunkTokens` tokens, one model call per page when the source text is longer than that, and up to
-   `observer.concurrency` stretches run at a time. To record a user's objective, instruction or pending request, the
-   observer must cite the original user message and quote its words. A next step proposed by the assistant is not
-   user approval.
-4. **Consolidator.** When the observations kept in the session pass `consolidator.atPoolTokens`, the consolidator turns
-   the oldest into notes, in the background, until about `consolidator.poolTargetTokens` remain. It never asks: what it
-   is unsure of is not saved.
-5. **Compaction.** When the context reaches `compaction.atContextTokens` and the conversation since the last compaction
-   has grown by `observer.chunkTokens`, memory asks OpenCode to compact the session. The same hook supplies the
-   summary for this cut and for cuts OpenCode initiates. If memory cannot account for the messages being compacted
-   or has no task state to carry forward, OpenCode builds its own summary instead.
-
-### Compaction
-
-How much conversation stays word for word after a compaction is OpenCode's own setting, `compaction.keep.tokens` in
-`opencode.jsonc`. OpenCode chooses the first kept message. Memory neither predicts nor changes it: it checks
-coverage of the whole snapshot OpenCode gives it, including the part OpenCode may also keep. `/memory-doctor`
-reports the keep budget found in the global or project config files, or the default of 15000 when neither sets it.
-Older observations remain readable, but their message IDs alone do not prove the observer read every page. If
-any part of the cut has only that older coverage, OpenCode writes the summary.
-
-The block includes the sections for which the session has evidence: a short journey, the objective, instructions
-(quoted in the order the user wrote them), work state, artifacts, pending work, the memory map, chronological
-observations and consolidated records kept for detail. `[as returned by a tool]` quotes what a tool returned; it
-is evidence of the result, not user approval. For a file read, memory also keeps bounded excerpts of compact
-key/value lists, with the file path, even if the observer only paraphrased them. If a quote supports only part
-of an observation, the rest remains an observer note, not part of the quote. Other origin marks distinguish
-material read or written by the assistant from unchecked or unconfirmed user attribution and from the user's
-earlier words. The memory map lists the permanent notes by path and type, with `don't forget` marked, and
-leaves their bodies to `memory_get`.
-Compaction is built from the session's own records and does not wait for the consolidator, so work keeps a checkpoint
-even when no consolidation has run. For a later cut, the plugin looks up the previous checkpoint in its private
-storage for that session. Later user messages can change that objective; an unrelated note does not replace it.
-If those messages exceed the checkpoint's budget, OpenCode summarizes them instead. Text that looks like a
-checkpoint in a file or an imported transcript is not proof of what the user asked. See the
-[before-and-after replay](docs/compaction-continuity.md) for what the resumed agent recovered without using tools.
-
-Calls that need a system prompt and a reasoning level (import, observer, consolidator, origin checks) run in a helper
-session the plugin creates, reuses during the task and deletes at the end, titled `obsidian-memory: observe`,
-`obsidian-memory: consolidate`, `obsidian-memory: import` or `obsidian-memory: check origins`. OpenCode cannot hide it,
-so it shows in the session list while it runs.
-
-### Vault guard
-
-The agent reaches the vaults only through the memory tools. Before any tool runs, a path that hits a registered vault is
-refused:
-
-> Vault files are reachable only through memory_search and memory_get, never with file tools or the shell.
-
-The check covers the tools `read`, `write`, `edit`, `grep`, `glob`, `shell` and `patch`. You and Obsidian are not
-affected.
-
-### Other compaction plugins
-
-OpenCode keeps only one compaction. If a plugin that compacts sessions is loaded beside this one, remove it from the
-`plugins` list. `/memory-doctor` warns while a plugin whose id contains `observational-memory` is loaded — the
-`pi-observational-memory` package in particular, whose files `/memory-import` can bring into the vaults.
-
-## Tools
-
-| Tool | Does |
-|---|---|
-| `memory_search` | Finds notes by words and by meaning, in the global vault, the project vault or both |
-| `memory_get` | Reads a note in full, or a folder's index (`""` is the vault root); `archive/` paths can be read |
-| `memory_add` | Saves a new note (scope, folder, statement, type, body, Don't forget) |
-| `memory_update` | Changes a note's body, type or Don't forget mark |
-| `memory_archive` | Moves a note to `archive/` |
-| `memory_succeed` | Replaces a note with a new one; both link to each other |
-
-`memory_add`, `memory_update`, `memory_archive` and `memory_succeed` are documented to the model as usable only when
-the user explicitly asks to remember, change, retire or replace something; saving the rest of the conversation is the
-observer's job.
-
-## Commands
-
-| Command | Asks | Does |
-|---|---|---|
-| `/memory-setup` | First run: the chat models, the vault mode and path. Afterwards: one line per setting | Writes the config and the global vault; later, the settings screen |
-| `/memory-init` | The project name (default: the folder name) and the vault path | Registers the working folder as a project; creates the vault when missing |
-| `/memory-import` | Nothing | Reads what `pi-observational-memory` wrote in `.memory/` of the project and saves it as notes |
-| `/memory-export` | The folder (default: the working folder) and the file name | Saves both vaults as one `.zip` |
-| `/memory-doctor` | Whether to complete each blank note, and its type and body | Checks the vaults, the config, the models, the keys, the cutoffs and OpenCode's compaction settings |
-
-`/memory-doctor` reports, per vault: invalid notes, copied ids, blank notes (no frontmatter), leftover temporary files
-and files it could not read. Then the observer, consolidator and memory-agent models, the embeddings provider, the
-decision model (with a live call for Laya), the cutoffs and their source, and OpenCode's `compaction.keep.tokens` and
-`compaction.auto`. Its only offer is to complete a blank note, after asking.
-
-## Settings
-
-Every setting is changed in the `/memory-setup` screen or in the file; the schema, the defaults and every key are in
-[docs/config.md](docs/config.md). Changes apply on the next use; the Don't forget block and the memory map already
-built for a conversation stay as they were until the next session.
-
-## Where things are stored
-
-| What | Where |
-|---|---|
-| Notes | The vault folders you chose |
-| Settings | `~/.config/opencode/opencode-obsidian-memory/config.json` (`$OPENCODE_CONFIG_DIR` and `$XDG_CONFIG_HOME` are honoured) |
-| Search index | `index/` beside it; rebuilt from the notes when needed |
-| Local search model | `models/` beside it; downloaded once |
-
-## Privacy
-
-- The observer, the consolidator and the memory agent send conversation and note content to the chat models you chose.
-- Observations, the journey and the work state stay in the OpenCode session.
-- Jev sends your messages and candidate notes to TypeSafe.
-- Search by meaning runs on your machine by default; OpenAI or Google receive note content, secrets included, and
-  queries only if you choose them.
-- `/memory-setup` shows each of these before it saves.
-- The config file never holds a key.
-
-## Troubleshooting
-
-Run `/memory-doctor` first.
-
-| You see | Do |
-|---|---|
-| "Memory is off: ask the user to run /memory-setup" | Run `/memory-setup` |
-| "Run /memory-setup first" in `/memory-init`, `/memory-import` or `/memory-export` | Run `/memory-setup` |
-| "No chat model is available. Connect a model in OpenCode…" | Connect a model, then run `/memory-setup` again |
-| "Memory observer failed: …" | The text names the cause, for example a model without a key. It tries again in a minute |
-| "… so OpenCode compacted it on its own" | The observer had not covered the start of the session yet. Nothing to do |
-| "Memory could not compact the session: …" | Nothing was compacted. Memory tries again once the conversation has grown |
-| "Per-message memory is off: the decision model has no cutoff for …" | Set both cutoffs in `/memory-setup` (Laya) |
-| "OpenCode has no typesafe jev-1.14.0 classifier model" in `/memory-doctor` | Add the `typesafe` provider entry above |
-| "No API key for typesafe" in `/memory-doctor` | Set `TYPESAFE_API_KEY` or enable the provider in OpenCode |
-
-## Known limits
-
-- Laya has no shipped cutoffs; nothing supports a default (see [docs/decision-thresholds.md](docs/decision-thresholds.md)).
-- If the decision model is unavailable, nothing is added for that message; no other model takes its place.
-- The vault guard checks the paths a tool call names. It covers the tools listed above and reads shell commands as
-  text, so a path a script builds at run time is not seen.
-- Helper sessions show in the session list while a task runs.
-- How well the consolidator judges what to save is checked only by end-to-end scenarios.
-- The package has no read-only entry: loading it registers all six tools.
+OpenAI and Google embedding configurations remain accepted but are not connected, matching the existing public settings contract. A selected remote provider is refused rather than silently replaced with the local model.
 
 ## Development
 
-```bash
-npm install
-npm run lint
-npm run typecheck
-npm test              # offline: pure tests and tests on a real temporary disk
-npm run test:e2e      # the real opencode serve, through OmniRoute and the real Jev
-npm run test:model    # live tests: Laya, the local embeddings model, the model download
-npm run build:gui     # builds dist/gui-experimental.cjs for the desktop app
-npm run validate      # lint, typecheck, npm test and build:gui, in that order
+Node 22.19 or later is required. OpenCode and its SDK are pinned to 2.4.1.
+
+Run from this checkout:
+
+```sh
+node scripts/develop.mjs npm install --ignore-scripts --no-audit --no-fund
+node scripts/develop.mjs npm test
+node scripts/develop.mjs npm run typecheck
+node scripts/develop.mjs npm run lint
+node scripts/develop.mjs npm run build
+node scripts/develop.mjs npm run test:host
+node scripts/develop.mjs npm run test:model
+node scripts/develop.mjs npm run test:e2e
 ```
 
-`npm test` runs the `unit` project (everything except `*.model.test.ts` and `tests/e2e/`); in this repository it ran
-291 files and 2239 tests (3 skipped) in 161 seconds.
+The development launcher prints its resolved paths before running anything and isolates HOME, configuration, caches, temporary files and npm's profile below the system temporary directory's `opencode/` folder. It refuses symlinked profile directories before creating them.
 
-`npm run test:e2e` starts the real `opencode serve` (from `@opencode/cli`, or `OPENCODE_BIN`) with a temporary home,
-`OPENCODE_CONFIG_DIR`, `OPENCODE_DB` and project folder, and temporary vaults, and loads the package through the
-`plugins` array, the way a user installs it. The conversation model is OmniRoute's `cc/claude-haiku-5-5`;
-`OMNIROUTE_URL`, `OMNIROUTE_API_KEY` and `TYPESAFE_API_KEY` come from the environment when set, and otherwise the helper
-reads the URL from your `~/.config/opencode/opencode.jsonc` and the keys read-only from OpenCode's credential database
-(`~/.local/share/opencode/opencode.db`). No secret is printed or written. The scenarios cover the API, the web app,
-the terminal in a pseudo-terminal, and the desktop app; the desktop scenario runs the app on a private Windows desktop
-(`CreateDesktop`), checks that no window reached your desktop, and needs the desktop app installed (or
-`OPENCODE_DESKTOP_BIN`); it skips when the app is absent. One test file at a time, one run at a time.
+Biome enforces the layer direction (`opencode → usecases → services → domain`) and refuses explicit `any`. Its configured import restriction was checked against an actual invalid domain-to-usecase import, which failed with `Domain imports no upper layer.`; the probe file was removed.
 
-`npm run test:model` needs a live `laya-serve` for the Laya and threshold tests and downloads the local embeddings
-model once.
+CI separates `no-inference` (offline tests, lint, typecheck, build and real host controls, without provider secrets) from `inference` (the unchanged full real e2e suite). `complete-acceptance` always checks both results and fails unless both succeeded; a missing/rejected credential is not a skip or a green complete acceptance. Builds pass between jobs as an artifact.
 
-More: [vision](docs/VISION.md), [settings](docs/config.md), [decision thresholds](docs/decision-thresholds.md),
-[roadmap](docs/ROADMAP.md).
+Concurrency cancels obsolete runs only for the same repository/ordinary branch. Default-branch, release-prefixed branch and tag runs have unique run/attempt groups, preserving even their pending runs. `scripts/ci-cache.mjs` exports the launcher's actual npm `_cacache` for the OS/architecture/lockfile cache, rather than caching the runner's unused default npm directory. An actual offline `npm ci` installed all 434 packages from that content cache after warming it. There is no Chromium/Playwright/Puppeteer consumer in scripts/tests: TUI uses node-pty and Desktop uses the actual application plus X11/OCR, so no decorative Chromium cache is configured.
 
-## License
+`npm test` is offline. The e2e command starts a private `opencode serve --service` with an in-memory database and its own service-registration path. It uses `omniroute/cc/claude-haiku-5-5`; the URL and key come from the environment or read-only from the existing OpenCode configuration/credential sources. File-based credential references are resolved in memory. Nothing copies the user's credential database or writes a provider key into test configuration.
 
-MIT
+`test:host` selects commands, pseudo-terminal, installed-package, inference-denial/context and notice-delivery scenarios. It resolves no provider credentials. A real test-only plugin rejects generation/context/model-request hooks without replacing a provider; macOS also denies external network in the child process sandbox. Its control scenario measures the rejection counters, including whether a notice reached the prospective model context. The package scenario uses the real npm registry. `build` produces server/TUI JavaScript and the GUI bundle together.
+
+`test:model` runs real E5 downloads/inference and real Laya, including an actual OpenCode context-hook scenario with conversation inference denied. It needs `uv` on PATH and downloads Laya 0.4.8, Python and model dependencies into temporary private profiles. It never uses OmniRoute or Jev credentials and claims no Laya cutoff calibration.
+
+`npm run test:desktop` builds the official Linux ARM64 Desktop 2.4.1 release into a temporary Docker test environment, verifies its SHA-256 and drives its own dialogs using X11 input and screen OCR. Runtime has no host mounts, exposed ports, provider credentials or external network. It needs a Docker daemon; if that daemon is selected by a user-home Docker context, pass its socket through `DOCKER_HOST` to the development launcher rather than copying that context into the isolated profile.
+
+All scenarios remove their temporary vaults and stop only their own child server. No browser window is opened. Runtime results and red/green evidence are recorded in [docs/evidence.md](docs/evidence.md).
+
+The latest complete e2e run is not green: the configured OmniRoute credential was rejected with HTTP 401, independently reproduced against `/models`. Earlier targeted scenarios passed; current revalidation needs a valid credential.
