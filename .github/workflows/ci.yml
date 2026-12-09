@@ -1,46 +1,78 @@
-name: CI
+name: Verification
 
 on:
-  pull_request:
   push:
-    branches-ignore:
-      - main
-  workflow_call:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.ref_type == 'branch' && (github.head_ref || github.ref_name) != github.event.repository.default_branch && !startsWith(github.head_ref || github.ref_name, 'release') && format('branch-{0}', github.head_ref || github.ref_name) || format('protected-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && (github.head_ref || github.ref_name) != github.event.repository.default_branch && !startsWith(github.head_ref || github.ref_name, 'release') }}
 
 jobs:
-  check:
+  windows-acceptance:
+    name: Windows ${{ matrix.suite }}
     runs-on: windows-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [offline, models, e2e]
+    env:
+      OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
+      OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx biome check .
-      - run: npx tsc --noEmit
-      - run: npm test
-      - run: npm run build:gui
+          node-version: 22.19.0
+      - uses: astral-sh/setup-uv@v6
+        if: matrix.suite == 'models'
+        with:
+          enable-cache: false
+      - id: cache-path
+        shell: pwsh
+        run: node scripts/develop.mjs node scripts/ci-cache.mjs "$env:GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.cache-path.outputs.npm }}
+          key: npm-content-v1-${{ runner.os }}-${{ runner.arch }}-node22.19-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-content-v1-${{ runner.os }}-${{ runner.arch }}-node22.19-
+      - run: node scripts/develop.mjs npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - if: matrix.suite == 'offline'
+        run: node scripts/develop.mjs npm test
+      - if: matrix.suite == 'offline'
+        run: node scripts/develop.mjs npm run lint
+      - if: matrix.suite == 'offline'
+        run: node scripts/develop.mjs npm run typecheck
+      - run: node scripts/develop.mjs npm run build
+      - if: matrix.suite == 'models'
+        run: node scripts/develop.mjs npm run test:model
+      - if: matrix.suite == 'e2e'
+        run: node scripts/develop.mjs npm run test:e2e
 
-  e2e:
-    runs-on: windows-latest
-    concurrency:
-      group: e2e
-      cancel-in-progress: false
+  desktop-acceptance:
+    name: Linux ARM64 Desktop GUI with real Xvfb and OCR
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: Check the OpenCode CLI the E2E spawns
-        run: |
-          node -e "const { spawnSync } = require('node:child_process'); const path = require('node:path'); const bin = path.join(path.dirname(require.resolve('@opencode/cli/package.json')), 'bin', 'opencode.exe'); const result = spawnSync(bin, ['--version'], { stdio: 'inherit' }); process.exit(result.status ?? 1)"
-      - name: Install the Chromium browser for the web E2E
-        run: npx playwright install chromium
-      - run: npm run test:e2e
-        env:
-          OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
-          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          node-version: 22.19.0
+      - run: node scripts/desktop-test.mjs
+
+  complete-acceptance:
+    name: Complete acceptance
+    if: always()
+    needs: [windows-acceptance, desktop-acceptance]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 1
+    steps:
+      - env:
+          WINDOWS_RESULT: ${{ needs.windows-acceptance.result }}
+          DESKTOP_RESULT: ${{ needs.desktop-acceptance.result }}
+        run: test "$WINDOWS_RESULT" = success && test "$DESKTOP_RESULT" = success
