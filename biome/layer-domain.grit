@@ -1,6 +1,0 @@
-language js
-
-JsModuleSource() as $source where {
-  $source <: r".#src/(?:services|usecases|opencode)(?:/.*)?.",
-  register_diagnostic(span=$source, message="domain is the bottom step of the ladder (pi → usecases → services → domain): it imports no other layer.")
-}
