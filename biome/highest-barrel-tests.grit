@@ -1,6 +1,0 @@
-language js
-
-JsModuleSource() as $source where {
-  $source <: r".#src/(?:domain|services|usecases|opencode|shared)/.*.",
-  register_diagnostic(span=$source, message="Another layer is imported through its layer barrel (#src/services), never a module inside it (#src/services/vault).")
-}

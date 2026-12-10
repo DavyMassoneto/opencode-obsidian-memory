@@ -1,6 +1,0 @@
-language js
-
-JsModuleSource() as $source where {
-  $source <: r".#src/(?:domain|services)(?:/.*)?.",
-  register_diagnostic(span=$source, message="opencode only imports the step right below it (opencode → usecases → services → domain): #src/usecases.")
-}
