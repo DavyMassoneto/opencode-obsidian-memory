@@ -16,8 +16,10 @@
   "include": [
     "src/domain/**/*.ts",
     "src/services/**/*.ts",
+    "src/usecases/**/*.ts",
     "tests/domain/**/*.ts",
     "tests/services/**/*.ts",
+    "tests/usecases/**/*.ts",
     "tests/helpers/disk.ts",
     "tests/helpers/index.ts"
   ]
