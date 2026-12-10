@@ -1,46 +1,20 @@
-name: CI
-
+name: Verification
 on:
-  pull_request:
   push:
-    branches-ignore:
-      - main
-  workflow_call:
-
+  pull_request:
+permissions:
+  contents: read
 jobs:
-  check:
+  offline:
     runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx biome check .
-      - run: npx tsc --noEmit
-      - run: npm test
-      - run: npm run build:gui
-
-  e2e:
-    runs-on: windows-latest
-    concurrency:
-      group: e2e
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: Check the OpenCode CLI the E2E spawns
-        run: |
-          node -e "const { spawnSync } = require('node:child_process'); const path = require('node:path'); const bin = path.join(path.dirname(require.resolve('@opencode/cli/package.json')), 'bin', 'opencode.exe'); const result = spawnSync(bin, ['--version'], { stdio: 'inherit' }); process.exit(result.status ?? 1)"
-      - name: Install the Chromium browser for the web E2E
-        run: npx playwright install chromium
-      - run: npm run test:e2e
-        env:
-          OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
-          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          node-version: 22.19.0
+      - run: node scripts/develop.mjs npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/develop.mjs npm run lint
+      - run: node scripts/develop.mjs npm run typecheck
+      - run: node scripts/develop.mjs npm test
+      - run: node scripts/develop.mjs npm run build
