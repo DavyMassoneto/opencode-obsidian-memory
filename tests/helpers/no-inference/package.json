@@ -1,0 +1,6 @@
+{
+  "name": "memory-test-no-inference-policy",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.ts" }
+}

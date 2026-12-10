@@ -17,3 +17,4 @@ jobs:
       - run: node scripts/develop.mjs npm run lint
       - run: node scripts/develop.mjs npm run typecheck
       - run: node scripts/develop.mjs npm test
+      - run: node scripts/develop.mjs npm run build
