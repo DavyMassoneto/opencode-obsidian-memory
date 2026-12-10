@@ -15,6 +15,10 @@
   },
   "include": [
     "src/domain/**/*.ts",
-    "tests/domain/**/*.ts"
+    "src/services/**/*.ts",
+    "tests/domain/**/*.ts",
+    "tests/services/**/*.ts",
+    "tests/helpers/disk.ts",
+    "tests/helpers/index.ts"
   ]
 }

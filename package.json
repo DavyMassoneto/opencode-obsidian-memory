@@ -28,7 +28,7 @@
     "test:host": "vitest run --config vitest.e2e.config.ts tests/e2e/commands.e2e.test.ts tests/e2e/tui.e2e.test.ts tests/e2e/package.e2e.test.ts tests/e2e/controls.e2e.test.ts tests/e2e/context-controls.e2e.test.ts tests/e2e/notices.e2e.test.ts",
     "test:desktop": "node scripts/desktop-test.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src/domain tests/domain scripts tests/scripts"
+    "lint": "biome lint src/domain tests/domain src/services tests/services scripts tests/scripts tests/helpers"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
