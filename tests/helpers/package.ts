@@ -31,9 +31,9 @@ export async function installedPackage() {
   };
   try {
     await npm(["pack", "--ignore-scripts", "--pack-destination", root]);
-    const manifest = z.object({ dependencies: z.record(z.string(), z.string()), peerDependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile("package.json", "utf8")));
+    const manifest = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()), peerDependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile("package.json", "utf8")));
     const dependencies = await Promise.all(Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).map((name) => realpath(join("node_modules", name))));
-    await npm(["install", "--offline", "--install-links=false", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", ...dependencies, join(root, "opencode-obsidian-memory-0.0.0.tgz")]);
+    await npm(["install", "--offline", "--install-links=false", "--prefix", root, "--ignore-scripts", "--no-audit", "--no-fund", ...dependencies, join(root, `opencode-obsidian-memory-${manifest.version}.tgz`)]);
     return { path: join(root, "node_modules", "opencode-obsidian-memory"), stop: () => rm(root, { recursive: true, force: true }) };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
