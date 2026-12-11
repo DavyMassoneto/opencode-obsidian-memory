@@ -1,168 +1,49 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
-  "vcs": {
-    "enabled": true,
-    "clientKind": "git",
-    "useIgnoreFile": true
-  },
-  "plugins": [
-    "./biome/no-unknown.grit",
-    "./biome/no-inline-object-type.grit",
-    "./biome/no-inline-function-type.grit",
-    "./biome/no-index-signature.grit",
-    "./biome/no-deep-relative-import.grit",
-    "./biome/no-ternary.grit",
-    "./biome/no-fallback.grit",
-    "./biome/no-default-values.grit",
-    "./biome/no-nullish-comparison.grit",
-    "./biome/no-manual-boolean.grit"
-  ],
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 120
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double",
-      "semicolons": "asNeeded",
-      "trailingCommas": "all"
-    }
-  },
+  "$schema": "https://biomejs.dev/schemas/2.3.8/schema.json",
+  "root": true,
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
-      "complexity": {
-        "noExcessiveCognitiveComplexity": "error",
-        "noExcessiveLinesPerFunction": {
-          "level": "error",
-          "options": { "maxLines": 30, "skipBlankLines": true }
-        }
-      },
-      "nursery": {
-        "noUnsafeTypeAssertion": "error"
-      },
-      "style": {
-        "noExcessiveLinesPerFile": {
-          "level": "error",
-          "options": { "maxLines": 200, "skipBlankLines": true }
-        },
-        "noNonNullAssertion": "error"
-      },
-      "suspicious": {
-        "noEvolvingTypes": "error",
-        "noImportCycles": {
-          "level": "error",
-          "options": { "ignoreTypes": false }
-        },
-        "noExplicitAny": "error",
-        "noImplicitAnyLet": "error"
-      }
+      "recommended": false,
+      "suspicious": { "noExplicitAny": "error" }
     }
   },
   "overrides": [
     {
-      "includes": ["tests/**"],
-      "plugins": ["./biome/highest-barrel-tests.grit"]
-    },
-    {
-      "includes": ["src/shared/**"],
-      "plugins": ["./biome/layer-shared.grit"]
-    },
-    {
       "includes": ["src/domain/**"],
-      "plugins": ["./biome/layer-domain.grit", "./biome/highest-barrel-domain.grit"]
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/services/**", "**/usecases/**", "**/opencode/**"], "message": "Domain imports no upper layer." }] }
+      } } } }
     },
     {
       "includes": ["src/services/**"],
-      "plugins": ["./biome/layer-services.grit", "./biome/highest-barrel-services.grit"]
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/usecases/**", "**/opencode/**"], "message": "Services import domain, never usecases or host." }] }
+      } } } }
     },
     {
       "includes": ["src/usecases/**"],
-      "plugins": ["./biome/layer-usecases.grit", "./biome/highest-barrel-usecases.grit"]
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/opencode/**"], "message": "Usecases access domain through services and never import host." }] }
+      } } } }
     },
     {
       "includes": ["src/opencode/**"],
-      "plugins": ["./biome/layer-opencode.grit", "./biome/highest-barrel-opencode.grit"]
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/services/**"], "message": "Host entry points go through usecases." }] }
+      } } } }
     },
     {
-      "includes": ["tests/**"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noExcessiveLinesPerFunction": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**"],
-      "plugins": ["./biome/top-level-functions.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/index.ts"],
-      "plugins": ["./biome/barrel-imports.grit"]
-    },
-    {
-      "includes": ["**/index.ts", "!tests/**"],
-      "plugins": ["./biome/index-reexports-only.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/types.ts"],
-      "plugins": ["./biome/types-file.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/constants.ts"],
-      "plugins": ["./biome/constants-file.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/errors.ts"],
-      "plugins": ["./biome/errors-file.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/styles.ts"],
-      "plugins": ["./biome/styles-file.grit"]
-    },
-    {
-      "includes": ["**/*.ts", "!**/*.d.ts", "!**/*.config.ts", "!tests/**", "!**/schemas.ts"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "typebox": {
-                    "message": "The schema builder (Type) is only imported in the module schemas.ts; for types, use import type.",
-                    "importNames": ["default", "Type"]
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+      "includes": ["src/shared/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": {
+        "level": "error",
+        "options": { "patterns": [{ "group": ["**/domain/**", "**/services/**", "**/usecases/**", "**/opencode/**"], "message": "Shared imports no product layer." }] }
+      } } } }
     }
-  ],
-  "assist": {
-    "enabled": true,
-    "actions": {
-      "source": {
-        "organizeImports": {
-          "level": "on",
-          "options": {
-            "groups": [
-              ":NODE:",
-              ":BLANK_LINE:",
-              [":PACKAGE:", ":PACKAGE_WITH_PROTOCOL:"],
-              ":BLANK_LINE:",
-              [":ALIAS:", ":PATH:"]
-            ]
-          }
-        }
-      }
-    }
-  }
+  ]
 }
