@@ -7,8 +7,17 @@ const fileInput = z.object({
   workdir: z.string().optional(), content: z.string().optional(), code: z.string().optional(), patch: z.string().optional(),
 });
 
+const legacyNotices = new Set([
+  "Memory is compacting the session: the context reached its limit.",
+  "Memory compacted the session.",
+  "Warning: Memory had no observations for the start of this session yet, so OpenCode compacted it on its own.",
+  "Warning: Memory built the summary for a different part of the session than OpenCode kept, so the summary may not match the messages that stayed.",
+  "No memory vault is configured yet. Run /memory-setup to choose the global vault.",
+]);
+
 export function isMemoryNotice(message: SessionMessageInfo): boolean {
-  return message.type === "synthetic" && z.object({ obsidianMemoryNotice: z.literal(true) }).safeParse(message.metadata).success;
+  return message.type === "synthetic" && (z.object({ obsidianMemoryNotice: z.literal(true) }).safeParse(message.metadata).success ||
+    (message.metadata === undefined && legacyNotices.has(message.text)));
 }
 
 export function storedSources(messages: readonly SessionMessageInfo[]): ConversationSource[] {
