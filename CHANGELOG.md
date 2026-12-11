@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1] - 2026-12-11
+
+### Bug Fixes
+
+- Generate memory text without creating helper conversations (#54) (fec83f4)
+
 ## [0.2.0] - 2026-12-11
 
 ### Features
