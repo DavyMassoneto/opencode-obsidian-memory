@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import { commandForms, startOfflineHost } from "#test-helpers";
+import { MemoryEvents } from "../../src/opencode/rpc.ts";
 
 it("executes setup, init, doctor, export and repair through real forms without inference or provider credentials", async () => {
   const host = await startOfflineHost();
@@ -60,10 +61,10 @@ it("executes setup, init, doctor, export and repair through real forms without i
     const messages = await host.client.message.list({ sessionID: session.id, limit: 100 });
     expect(messages.data.filter((message) => message.type === "assistant")).toEqual([]);
     const inbox = await host.client.session.inbox.list({ sessionID: session.id });
-    expect(inbox).toHaveLength(1);
-    expect(inbox[0]?.type).toBe("synthetic");
-    if (inbox[0]?.type !== "synthetic") throw new Error("Expected only the non-resuming import completion notice");
-    expect(inbox[0].payload.text).toBe("Imported 0 memory notes.");
+    expect(inbox).toEqual([]);
+    expect(messages.data).toEqual([]);
+    const status = await host.client.rpc(MemoryEvents).status({ sessionID: session.id }, { location: { directory: host.project } });
+    expect(status.message).toBe("Imported 0 memory notes.");
   } finally {
     await host.stop();
   }
