@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2] - 2026-12-11
+
+### Bug Fixes
+
+- Never write plugin notices into the conversation (5135e84)
+- Never write plugin notices into the conversation (c5380ac)
+
 ## [0.2.1] - 2026-12-11
 
 ### Bug Fixes

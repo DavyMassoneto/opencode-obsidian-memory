@@ -1,6 +1,6 @@
 {
   "name": "opencode-obsidian-memory",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Long-term memory for the OpenCode coding agent, stored in Obsidian vaults",
   "keywords": [
     "opencode",
