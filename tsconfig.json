@@ -4,11 +4,17 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
-    "skipLibCheck": true,
-    "allowJs": true,
-    "noEmit": true
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "build",
+    "rootDir": ".",
+    "skipLibCheck": true
   },
   "include": [
-    "scripts/develop.mjs"
+    "src/domain/**/*.ts",
+    "tests/domain/**/*.ts"
   ]
 }
