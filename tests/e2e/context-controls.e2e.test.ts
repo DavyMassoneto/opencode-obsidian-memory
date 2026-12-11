@@ -71,6 +71,12 @@ it("persists a single setup notice through actual unconfigured context hooks wit
       await host.client.session.prompt({ sessionID: session.id, text: "Second actual unconfigured request." });
       await host.client.experimental.session.wait({ sessionID: session.id }, { signal: AbortSignal.timeout(15000) });
       expect(ledger.read(session.id)).toEqual(first);
+      expect(await host.client.session.inbox.list({ sessionID: session.id })).toEqual([]);
+      const messages = await host.client.message.list({ sessionID: session.id });
+      expect(messages.data.filter((message) => message.type === "synthetic")).toEqual([]);
+      const safety = await host.client.rpc(InferenceSafety).stats({}, { location: { directory: host.project } });
+      expect(safety.request).toBe(0);
+      expect(safety.noticeMessages).toBe(0);
     } finally {
       ledger.close();
     }
@@ -100,6 +106,9 @@ it("runs the real context hook with full pinned memory and a persisted missing-c
     const errors = messages.data.flatMap((message) => (message.type === "assistant" || message.type === "idle") && message.error ? [message.error.message] : []);
     expect(after.context, JSON.stringify({ errors, messages: messages.data.map((message) => message.type), safety: after })).toBeGreaterThan(before.context);
     expect(after.request).toBe(before.request);
+    expect(after.noticeMessages).toBe(0);
+    expect(await host.client.session.inbox.list({ sessionID: session.id })).toEqual([]);
+    expect(messages.data.filter((message) => message.type === "synthetic")).toEqual([]);
     const ledger = new SessionLedger(join(host.configuration.directory, "sessions.sqlite"));
     try {
       const state = ledger.read(session.id).state;

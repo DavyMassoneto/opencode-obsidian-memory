@@ -14,48 +14,16 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
   const controller = new AbortController();
   const jobs = new Map<string, Promise<void>>();
   const statuses = new Map<string, MemoryStatus>();
-  const pendingNotices = new Map<number, { sessionID: string; accept: () => void }>();
   const pendingSteps = new Map<string, Set<string>>();
   let sequence = 0;
   const rpc = await ctx.rpc.register(MemoryEvents, {
     status: async ({ sessionID }) => statuses.get(sessionID) ?? { sessionID, phase: "idle" as const, message: "", sequence: 0 },
-    acknowledge: async ({ sessionID, sequence }) => {
-      const pending = pendingNotices.get(sequence);
-      if (pending?.sessionID !== sessionID) return { accepted: false };
-      pending.accept();
-      return { accepted: true };
-    },
+    acknowledge: async ({ sessionID, sequence }) => ({ accepted: statuses.get(sessionID)?.sequence === sequence }),
   });
   const announce = async (sessionID: string, phase: "idle" | "observing" | "consolidating" | "error", message = "") => {
     const status = { sessionID, phase, message, sequence: ++sequence };
     statuses.set(sessionID, status);
-    if (!message) {
-      await rpc.events.emit("status", status);
-      return;
-    }
-    const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]);
-    let acknowledged = false;
-    let finish: () => void = () => undefined;
-    const aborted = () => finish();
-    const receipt = new Promise<void>((resolve) => {
-      finish = resolve;
-      pendingNotices.set(status.sequence, { sessionID, accept: () => { acknowledged = true; resolve(); } });
-      deadline.addEventListener("abort", aborted, { once: true });
-      if (deadline.aborted) resolve();
-    });
-    try {
-      await rpc.events.emit("status", status);
-      await receipt;
-      if (!acknowledged && !controller.signal.aborted) {
-        await ctx.session.synthetic({
-          sessionID, text: message, description: "Memory notice",
-          metadata: { obsidianMemoryNotice: true }, resume: false,
-        });
-      }
-    } finally {
-      pendingNotices.delete(status.sequence);
-      deadline.removeEventListener("abort", aborted);
-    }
+    await rpc.events.emit("status", status);
   };
   const pipeline = async (sessionID: string) => {
     const session = await ctx.session.get({ sessionID });
