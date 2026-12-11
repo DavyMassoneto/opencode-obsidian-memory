@@ -3,7 +3,7 @@ import type { SessionMessageInfo } from "@opencode/client";
 import { memoryNotes } from "../usecases/notes.ts";
 import { SessionPipeline } from "../usecases/pipeline.ts";
 import { nativeClient } from "./native-dialog.ts";
-import { workerFactory, helperSessions } from "./worker.ts";
+import { workerFactory } from "./worker.ts";
 import { storedSources, snapshotMessages, systemSources, isMemoryNotice } from "./sources.ts";
 import { MemoryEvents, type MemoryStatus } from "./rpc.ts";
 import { MemoryRecall } from "../usecases/recall.ts";
@@ -77,7 +77,6 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
     return messages;
   };
   const context = await ctx.session.hook("context", async (event) => {
-    if (helperSessions.has(event.sessionID)) return;
     const runtime = await pipeline(event.sessionID);
     const messages = await history(event.sessionID);
     const notices = new Set(messages.filter(isMemoryNotice).map((message) => message.id));
@@ -104,7 +103,6 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
     if (recalled.notice) await announce(event.sessionID, "idle", recalled.notice);
   });
   const compaction = await ctx.session.hook("compaction", async (event) => {
-    if (helperSessions.has(event.sessionID)) return;
     const runtime = await pipeline(event.sessionID);
     const messages = await history(event.sessionID);
     const notices = new Set(messages.filter(isMemoryNotice).map((message) => message.id));
@@ -116,14 +114,13 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
     if (summary !== undefined) event.result = { summary };
   });
   const auxiliary = await Promise.all((["title", "generate"] as const).map((kind) => ctx.session.hook(kind, async (event) => {
-    if (helperSessions.has(event.sessionID)) return;
     const notices = new Set((await history(event.sessionID)).filter(isMemoryNotice).map((message) => message.id));
     event.messages = event.messages.filter((message) => !message.id || !notices.has(message.id));
   })));
   const events = (async () => {
     for await (const event of ctx.event.subscribe({ types: ["session.step.ended", "session.execution.succeeded"], signal: controller.signal })) {
       const sessionID = event.data.sessionID;
-      if (helperSessions.has(sessionID) || (event.location && event.location.directory !== ctx.location.directory)) continue;
+      if (event.location && event.location.directory !== ctx.location.directory) continue;
       const pending = pendingSteps.get(sessionID) ?? new Set<string>();
       if (event.type === "session.step.ended") {
         pending.add(event.data.assistantMessageID);
@@ -141,7 +138,7 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
         if (!completed.length) return;
         for (const message of completed) pending.delete(message.id);
         if (!pending.size) pendingSteps.delete(sessionID);
-        await runtime.pipeline.observe(storedSources(messages), workerFactory(ctx, runtime.session.location.directory, controller.signal),
+        await runtime.pipeline.observe(storedSources(messages), workerFactory(ctx, controller.signal),
           (phase) => announce(sessionID, phase));
       }).catch(async (error: unknown) => {
         if (process.env.MEMORY_TEST_FAILURE_DIAGNOSTICS === "1") console.error("Memory processing failure", error);

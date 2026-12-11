@@ -94,7 +94,7 @@ export default Plugin.define({
         description: "Import historical .memory records using the configured consolidator model, without changing source files.",
         execute: async ({ sessionID }) => {
           const notes = await memory(sessionID);
-          const count = await new MemoryImport(notes.configuration, notes.directory).run(workerFactory(ctx, notes.directory, coordinator.signal));
+          const count = await new MemoryImport(notes.configuration, notes.directory).run(workerFactory(ctx, coordinator.signal));
           await coordinator.announce(sessionID, "idle", `Imported ${count} memory notes.`);
         },
       });
