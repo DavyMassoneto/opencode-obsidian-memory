@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - run: npm install --global npm@11
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Next version
+        id: next
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error::main moved during the run; rerun the workflow"
+            exit 1
+          fi
+          current="v$(node -p "require('./package.json').version")"
+          bumped="$(npm exec --no -- git-cliff --bumped-version)"
+          if [ "$bumped" = "$current" ] || git rev-parse -q --verify "refs/tags/$bumped" > /dev/null; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "No release: $bumped is already released." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$(printf '%s\n%s\n' "$current" "$bumped" | sort -V | tail -n 1)" != "$bumped" ]; then
+            echo "::error::git-cliff bumped $bumped, which is not newer than $current"
+            exit 1
+          fi
+          {
+            echo "release=true"
+            echo "tag=$bumped"
+            echo "version=${bumped#v}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Prepare release commit
+        if: steps.next.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          set -euo pipefail
+          npm version "$TAG" --no-git-tag-version
+          mkdir -p .release
+          npm exec --no -- git-cliff --unreleased --tag "$TAG" --strip header --output .release/section.md
+          node -e "const fs = require('node:fs'); const section = fs.readFileSync('.release/section.md', 'utf8').trim(); const old = fs.readFileSync('CHANGELOG.md', 'utf8'); const header = '# Changelog\n\n'; if (!old.startsWith(header)) { throw new Error('CHANGELOG.md must start with the expected header'); } const rest = old.slice(header.length).replace(/^\n+/, ''); fs.writeFileSync('CHANGELOG.md', header + section + '\n\n' + rest);"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          git tag "$TAG"
+      - name: Build and pack
+        id: pack
+        if: steps.next.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm run build
+          npm pack --pack-destination .release --ignore-scripts > /dev/null
+          tarball=".release/opencode-obsidian-memory-$VERSION.tgz"
+          test -f "$tarball"
+          listing="$(tar -tzf "$tarball")"
+          for required in package/package.json package/README.md package/LICENSE package/build/src/opencode/server.js package/build/src/opencode/tui.js package/dist/gui-experimental.cjs; do
+            printf '%s\n' "$listing" | grep -qx "$required" || { echo "::error::$required is missing from the tarball"; exit 1; }
+          done
+          if printf '%s\n' "$listing" | grep -qE '^package/(tests|\.github|\.runtime|node_modules)/'; then
+            echo "::error::the tarball contains development files"
+            exit 1
+          fi
+          packed="$(tar -xzOf "$tarball" package/package.json | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version")"
+          test "$packed" = "$VERSION"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "sha512=$(sha512sum "$tarball" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Check registry
+        id: registry
+        if: steps.next.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          if npm view "opencode-obsidian-memory@$VERSION" version > /dev/null 2>&1; then
+            echo "::error::opencode-obsidian-memory@$VERSION already exists in the registry"
+            exit 1
+          fi
+      - name: Publish
+        if: steps.next.outputs.release == 'true'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "$TARBALL" --ignore-scripts --access public
+      - name: Verify published version
+        if: steps.next.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40); do
+            if [ "$(npm view "opencode-obsidian-memory@$VERSION" version 2> /dev/null)" = "$VERSION" ]; then
+              echo "Published opencode-obsidian-memory@$VERSION"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::opencode-obsidian-memory@$VERSION did not appear in the registry"
+          exit 1
+      - name: Push release commit and tag
+        if: steps.next.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: git push --atomic origin "HEAD:main" "refs/tags/$TAG"
+      - name: Create GitHub release
+        if: steps.next.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          SHA512: ${{ steps.pack.outputs.sha512 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          npm exec --no -- git-cliff --latest --strip header --output .release/notes.md
+          printf '\nAsset SHA-512: %s\n' "$SHA512" >> .release/notes.md
+          gh release create "$TAG" "$TARBALL" --title "$TAG" --notes-file .release/notes.md --latest --verify-tag
