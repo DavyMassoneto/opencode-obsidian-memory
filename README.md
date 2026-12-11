@@ -202,3 +202,14 @@ Node 22.19:
 
 The Windows suites install with `npm ci` and run every npm command through `scripts/develop.mjs`. A final
 `Complete acceptance` job passes only when all of them pass.
+
+## Releases
+
+A push to `main` runs `.github/workflows/release.yml`, which reuses the CI above and then releases only when it
+passes. `git-cliff` reads the Conventional Commits since the last tag and computes the next version
+(`cliff.toml`): `feat` bumps the minor, `fix` and `perf` bump the patch, and commits of the types `build`, `chore`,
+`ci`, `docs`, `refactor`, `style` and `test` release nothing on their own. When a version is due, the workflow
+bumps `package.json`, `package-lock.json` and `CHANGELOG.md`, commits `chore(release): vX.Y.Z [skip ci]`, tags it,
+builds, packs one tarball, checks that it holds the server, terminal and desktop entry points, publishes that
+tarball to npm through Trusted Publishing with provenance, waits for the version to appear in the registry, pushes the
+commit and the tag, and creates the GitHub release with the tarball attached.
