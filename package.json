@@ -4,23 +4,14 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "imports": {
-    "#test-helpers": "./tests/helpers/index.ts"
-  },
+  "imports": { "#test-helpers": "./tests/helpers/index.ts" },
   "exports": {
     ".": "./build/src/opencode/server.js",
     "./tui": "./build/src/opencode/tui.js",
     "./gui-experimental": "./dist/gui-experimental.cjs"
   },
-  "files": [
-    "build/src",
-    "dist",
-    "docs",
-    "README.md"
-  ],
-  "engines": {
-    "node": ">=22.19"
-  },
+  "files": ["build/src", "dist", "docs", "README.md"],
+  "engines": { "node": ">=22.19" },
   "scripts": {
     "test": "vitest run",
     "test:model": "vitest run --config vitest.model.config.ts",
@@ -28,7 +19,9 @@
     "test:host": "vitest run --config vitest.e2e.config.ts tests/e2e/commands.e2e.test.ts tests/e2e/tui.e2e.test.ts tests/e2e/package.e2e.test.ts tests/e2e/controls.e2e.test.ts tests/e2e/context-controls.e2e.test.ts tests/e2e/notices.e2e.test.ts",
     "test:desktop": "node scripts/desktop-test.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src/domain tests/domain src/services tests/services src/usecases tests/usecases scripts tests/scripts tests/helpers"
+    "lint": "biome lint src tests scripts",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "build:gui": "vite build"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -54,12 +47,6 @@
     "typescript": "5.9.3",
     "vitest": "3.2.4"
   },
-  "peerDependencies": {
-    "solid-js": ">=1.9.0"
-  },
-  "peerDependenciesMeta": {
-    "solid-js": {
-      "optional": true
-    }
-  }
+  "peerDependencies": { "solid-js": ">=1.9.0" },
+  "peerDependenciesMeta": { "solid-js": { "optional": true } }
 }

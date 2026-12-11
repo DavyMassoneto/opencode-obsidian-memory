@@ -13,14 +13,5 @@
     "rootDir": ".",
     "skipLibCheck": true
   },
-  "include": [
-    "src/domain/**/*.ts",
-    "src/services/**/*.ts",
-    "src/usecases/**/*.ts",
-    "tests/domain/**/*.ts",
-    "tests/services/**/*.ts",
-    "tests/usecases/**/*.ts",
-    "tests/helpers/disk.ts",
-    "tests/helpers/index.ts"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "vite.config.ts"]
 }
