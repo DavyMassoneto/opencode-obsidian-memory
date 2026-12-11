@@ -99,11 +99,10 @@ before publication, and each published file's revision is recorded before the pl
 a different file at a destination fails without overwriting it, and the plan stays in the ledger for the next run. The
 journey stays within `consolidator.journeyTokens`.
 
-Observation, consolidation and import run in helper sessions titled `obsidian-memory: <task>`, which memory's own hooks
-ignore. The observer creates one helper per worker slot and reuses it for every page that slot takes; the consolidator
-creates one per run and the import one for the whole import. Each helper is removed when its task ends, and its
-messages are not observed. The decision model uses no helper: Jev is called through OpenCode's decision generation and
-Laya through its HTTP endpoint.
+Observation, consolidation and import never create a conversation: each model call goes through OpenCode's stateless text
+generation, with no session, history or tools, so nothing appears in the session list. The instructions travel at the
+start of the prompt, and the configured thinking level is applied only when the model has a variant of that name. The
+decision model is Jev, called through OpenCode's decision generation, and Laya is called through its HTTP endpoint.
 
 ## Compaction
 
