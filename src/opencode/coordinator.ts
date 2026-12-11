@@ -78,7 +78,9 @@ export async function sessionCoordinator(ctx: Plugin.Context, privateDirectory: 
     if (!await runtime.pipeline.enabled()) return;
     const originals = snapshotMessages(messages, event.messages.flatMap((message) => message.id ? [message.id] : []));
     const sources = [...systemSources(event.system), ...storedSources(originals)];
-    const summary = await runtime.pipeline.compact(sources);
+    const models = await ctx.model.list();
+    const model = models.data.find((entry) => entry.providerID === event.model.providerID && entry.id === event.model.id);
+    const summary = await runtime.pipeline.compact(sources, model ? model.limit.input ?? model.limit.context : undefined);
     if (summary !== undefined) event.result = { summary };
   });
   const auxiliary = await Promise.all((["title", "generate"] as const).map((kind) => ctx.session.hook(kind, async (event) => {

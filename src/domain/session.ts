@@ -14,6 +14,8 @@ export const sessionMemorySchema = z.strictObject({
   consumed: z.array(z.string()),
   journey: z.string(),
   checkpoint: z.string().optional(),
+  checkpointObservationIDs: z.array(z.string()).default([]),
+  checkpointConsolidationIDs: z.array(z.string()).default([]),
   initialContext: z.string().optional(),
   setupNoticeShown: z.boolean().default(false),
   loaded: z.array(z.string()).default([]),
@@ -29,5 +31,5 @@ export const sessionMemorySchema = z.strictObject({
 export type SessionMemoryState = z.infer<typeof sessionMemorySchema>;
 
 export function emptySessionMemory(): SessionMemoryState {
-  return { sources: [], receipts: [], recoveries: [], observations: [], consumed: [], journey: "", consolidations: [], loaded: [], recalls: [], setupNoticeShown: false };
+  return { sources: [], receipts: [], recoveries: [], observations: [], consumed: [], journey: "", consolidations: [], loaded: [], recalls: [], setupNoticeShown: false, checkpointObservationIDs: [], checkpointConsolidationIDs: [] };
 }

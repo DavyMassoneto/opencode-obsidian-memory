@@ -112,6 +112,14 @@ remaining evidence, observer notes, journey, earlier recall and consolidated rec
 appends the memory map within `compaction.mapTokens`. `/memory-doctor` reports OpenCode's `compaction.keep.tokens`,
 15000 when no OpenCode config sets it.
 
+The complete checkpoint is capped at the smaller of 32000 tokens and 8% of the session model's input window
+(`limit.input`, otherwise `limit.context`), or 8000 tokens when that model is unavailable. Fixed instructions and
+the map consume that same budget. Literal user and system instructions are never truncated: if they cannot fit,
+compaction fails explicitly without replacing the stored checkpoint. Remaining space goes first to decisions and
+pending work, then work state, artifacts and evidence, then durable observations and summaries. Omitted items are
+disclosed; originals remain in the session ledger. Previously checkpointed observations and consolidated records
+are not republished. Attribution and origin labels are preserved.
+
 ## Guard
 
 When memory is configured, an `execute.before` tool hook inspects `read`, `write`, `edit`, `grep`, `glob`, `shell` and
