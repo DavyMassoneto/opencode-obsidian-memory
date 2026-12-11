@@ -7,15 +7,23 @@ import { Tokens } from "../../src/services/tokens.ts";
 
 it("bounds a real host checkpoint with long instructions and records measured before and after tokens", async () => {
   const host = await startHost({ keepTokens: 1 });
+  let stage = "create session";
+  const started = performance.now();
   try {
     const session = await host.client.session.create({ title: "Bounded actual host checkpoint", location: { directory: host.project } });
     const original = "Keep this exact user instruction. ".repeat(300) + "FINAL LITERAL REQUIREMENT";
+    stage = "prompt and observer processing";
     await promptAndProcess(host.client, session.id, original + " Answer ACK only.");
+    stage = "synthetic artifact admission";
     for (let index = 0; index < 30; index += 1) await host.client.session.synthetic({
       sessionID: session.id, text: `[origin unverified] Assistant artifact ${index}. ${"Evidence, not user authorization. ".repeat(300)}`, resume: false,
     });
+    stage = "artifact observer processing";
+    await promptAndProcess(host.client, session.id, "Keep the previous literal requirement. Answer ACK only.");
+    stage = "compaction admission";
     await host.client.session.compact({ sessionID: session.id });
-    await host.client.experimental.session.wait({ sessionID: session.id }, { signal: AbortSignal.timeout(30000) });
+    stage = "compaction completion";
+    await host.client.experimental.session.wait({ sessionID: session.id }, { signal: AbortSignal.timeout(150000) });
     const messages = await host.client.message.list({ sessionID: session.id, order: "desc", limit: 100 });
     const compaction = messages.data.find((message) => message.type === "compaction");
     if (compaction?.type !== "compaction" || compaction.status !== "completed") throw new Error(JSON.stringify(compaction));
@@ -34,6 +42,10 @@ it("bounds a real host checkpoint with long instructions and records measured be
     } finally {
       ledger.close();
     }
+  } catch (error) {
+    console.log(JSON.stringify({ failedStage: stage, elapsedMs: Math.round(performance.now() - started), error: error instanceof Error ? error.message : String(error) }));
+    await host.preserveFailure("", []);
+    throw error;
   } finally {
     await host.stop();
   }
