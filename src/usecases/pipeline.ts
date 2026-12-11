@@ -39,14 +39,14 @@ export class SessionPipeline {
     }
   }
 
-  async compact(sources: readonly ConversationSource[]): Promise<string | undefined> {
+  async compact(sources: readonly ConversationSource[], inputWindow?: number): Promise<string | undefined> {
     if (!(await this.configuration.read()).config) return undefined;
     const ledger = new SessionLedger(join(this.configuration.directory, "sessions.sqlite"));
     try {
       const memory = new SessionMemory(ledger, this.sessionID);
       memory.capture(sources);
       memory.recover();
-      return memory.checkpoint(await new MemoryContext(this.configuration, this.directory).map(), sources.map((source) => source.id));
+      return memory.checkpoint(await new MemoryContext(this.configuration, this.directory).map(), sources.map((source) => source.id), inputWindow);
     } finally {
       ledger.close();
     }

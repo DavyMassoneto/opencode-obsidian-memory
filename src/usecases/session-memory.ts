@@ -1,8 +1,9 @@
 import { Clock } from "../services/clock.ts";
 import {
-  SessionLedger, parseObservationDrafts, renderContinuation, sourceFingerprint, textHash, uncoveredPages,
+  SessionLedger, parseObservationDrafts, renderContinuation, renderObservation, checkpointTokenBudget, sourceFingerprint, textHash, uncoveredPages,
   type ConversationPage, type ConversationSource,
 } from "../services/sessions.ts";
+import { Tokens } from "../services/tokens.ts";
 export { textHash, type ConversationSource } from "../services/sessions.ts";
 
 export class SessionMemory {
@@ -47,20 +48,27 @@ export class SessionMemory {
     });
   }
 
-  checkpoint(memoryMap: string, sourceIDs?: readonly string[]): string {
+  checkpoint(memoryMap: string, sourceIDs?: readonly string[], inputWindow?: number): string {
     const snapshot = this.ledger.read(this.sessionID);
     const sources = sourceIDs ? sourceIDs.map((id) => {
       const source = snapshot.state.sources.find((entry) => entry.id === id);
       if (!source) throw new Error("Compaction snapshot source is missing");
       return source;
     }) : snapshot.state.sources;
-    const observations = snapshot.state.observations.filter((entry) => !sourceIDs ||
-      (entry.draft.citations.length > 0 && entry.draft.citations.every((citation) => sourceIDs.includes(citation.messageID))));
+    const observations = snapshot.state.observations.filter((entry) => !snapshot.state.checkpointObservationIDs.includes(entry.id) && (!sourceIDs ||
+      (entry.draft.citations.length > 0 && entry.draft.citations.every((citation) => sourceIDs.includes(citation.messageID)))));
+    const consolidations = snapshot.state.consolidations.filter((entry) => !snapshot.state.checkpointConsolidationIDs.includes(entry.id));
+    const tokens = new Tokens();
     const checkpoint = renderContinuation(
       sources, [...snapshot.state.receipts, ...snapshot.state.recoveries],
-      observations.map((entry) => entry.draft), memoryMap, snapshot.state,
+      observations.map((entry) => entry.draft), memoryMap, { ...snapshot.state, consolidations },
+      { tokens: checkpointTokenBudget(inputWindow), count: (text) => tokens.count(text) },
     );
-    this.ledger.save(this.sessionID, snapshot.revision, { ...snapshot.state, checkpoint });
+    this.ledger.save(this.sessionID, snapshot.revision, {
+      ...snapshot.state, checkpoint,
+      checkpointObservationIDs: [...snapshot.state.checkpointObservationIDs, ...observations.filter((entry) => checkpoint.includes(renderObservation(entry.draft, sources))).map((entry) => entry.id)],
+      checkpointConsolidationIDs: [...snapshot.state.checkpointConsolidationIDs, ...consolidations.filter((entry) => checkpoint.includes(`${entry.created}\n${entry.journey}\n`)).map((entry) => entry.id)],
+    });
     return checkpoint;
   }
 

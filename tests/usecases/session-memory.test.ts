@@ -1,10 +1,43 @@
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { cleanDisk, vaultFixture } from "#test-helpers";
+import { cleanDisk, recordedContractFixture, vaultFixture } from "#test-helpers";
 import { SessionLedger, conversationPages, type ConversationSource } from "../../src/services/sessions.ts";
 import { SessionMemory } from "../../src/usecases/session-memory.ts";
 
 afterEach(cleanDisk);
+
+it("does not republish previously checkpointed observations or consolidations", async () => {
+  const { ledger, sessionID, memory } = await recordedContractFixture();
+  try {
+    const snapshot = ledger.read(sessionID);
+    ledger.save(sessionID, snapshot.revision, { ...snapshot.state, consolidations: [{
+      id: "consolidated", created: new Date().toISOString(), observationIDs: [], notes: [], journey: "Durable consolidated lesson.",
+    }] });
+    const first = memory.checkpoint("");
+    expect(first).toContain("[observer instruction]");
+    expect(first).toContain("Durable consolidated lesson.");
+    const second = memory.checkpoint("");
+    expect(second).not.toContain("[observer instruction]");
+    expect(second).not.toContain("Durable consolidated lesson.");
+    expect(second).toContain("Run the checks and preserve the entire command.");
+  } finally {
+    ledger.close();
+  }
+});
+
+it("does not replace a published checkpoint or advance publication IDs on honest refusal", async () => {
+  const { ledger, sessionID, memory } = await recordedContractFixture();
+  try {
+    memory.checkpoint("");
+    memory.capture([{ id: "oversized", role: "user", origin: "original", text: "Literal instruction. ".repeat(2000) }]);
+    memory.recover();
+    const before = ledger.read(sessionID);
+    expect(() => memory.checkpoint("", undefined, 1000)).toThrow("Checkpoint refused");
+    expect(ledger.read(sessionID)).toEqual(before);
+  } finally {
+    ledger.close();
+  }
+});
 
 it("persists validated page records and a lossless user checkpoint, without pretending to call an observer model", async () => {
   const { root } = await vaultFixture();

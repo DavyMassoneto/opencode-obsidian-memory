@@ -1,5 +1,64 @@
 import { expect, it } from "vitest";
-import { conversationPages, parseObservationDrafts, renderContinuation, uncoveredPages, type ConversationSource } from "../../src/domain/conversation.ts";
+import { checkpointTokenBudget, conversationPages, parseObservationDrafts, renderContinuation, uncoveredPages, type ConversationSource } from "../../src/domain/conversation.ts";
+import { Tokens } from "../../src/services/tokens.ts";
+
+it("bounds the entire checkpoint while keeping long literal instructions intact", () => {
+  const tokens = new Tokens();
+  const original = "Keep this exact instruction. ".repeat(300);
+  const sources: ConversationSource[] = [
+    { id: "user", role: "user", origin: "original", text: original },
+    ...Array.from({ length: 40 }, (_, index): ConversationSource => ({ id: `tool-${index}`, role: "tool", origin: "attachment", text: "Measured artifact evidence. ".repeat(300) })),
+  ];
+  const pages = conversationPages(sources, 4000);
+  const before = renderContinuation(sources, pages, [], "");
+  const after = renderContinuation(sources, pages, [], "", undefined, { tokens: 3000, count: (text) => tokens.count(text) });
+  console.log(JSON.stringify({ checkpointTokensBefore: tokens.count(before), checkpointTokensAfter: tokens.count(after) }));
+  expect(tokens.count(after)).toBeLessThanOrEqual(3000);
+  expect(after).toContain(original);
+  expect(after).toContain("omitted");
+});
+
+it("honestly refuses instead of truncating an oversized literal instruction", () => {
+  const tokens = new Tokens();
+  const sources: ConversationSource[] = [{ id: "user", role: "user", origin: "original", text: "Never lose my final correction. ".repeat(1000) }];
+  expect(() => renderContinuation(sources, conversationPages(sources, 4000), [], "", undefined,
+    { tokens: 300, count: (text) => tokens.count(text) })).toThrow("Checkpoint refused");
+});
+
+it("derives the total budget from the input window with a conservative unavailable-model fallback", () => {
+  expect(checkpointTokenBudget(200000)).toBe(16000);
+  expect(checkpointTokenBudget(1000000)).toBe(32000);
+  expect(checkpointTokenBudget()).toBe(8000);
+  expect(checkpointTokenBudget(0)).toBe(8000);
+});
+
+it("spends the budget on pending work before evidence and preserves distinct provenance", () => {
+  const tokens = new Tokens();
+  const sources: ConversationSource[] = [
+    { id: "user", role: "user", origin: "original", text: "Keep my objective." },
+    { id: "assistant", role: "assistant", origin: "synthetic", text: "[not said by the user] [origin unverified] Same words." },
+    { id: "tool", role: "tool", origin: "attachment", text: "[not said by the user] [origin unverified] Same words." },
+  ];
+  const rendered = renderContinuation(sources, conversationPages(sources, 4000), [
+    { kind: "pending", text: "Run the remaining checks.", citations: [] },
+    { kind: "observation", text: "Low priority. ".repeat(400), citations: [] },
+  ], "", undefined, { tokens: 300, count: (text) => tokens.count(text) });
+  expect(rendered).toContain("Run the remaining checks.");
+  expect(rendered).not.toContain("Low priority.");
+  expect(rendered).toContain("[synthetic assistant assistant]");
+  expect(rendered).toContain("[attachment tool tool]");
+  expect(rendered.match(/\[origin unverified\]/g)).toHaveLength(2);
+});
+
+it("charges the fixed instructions and map to the same total budget", () => {
+  const tokens = new Tokens();
+  const sources: ConversationSource[] = [
+    { id: "system", role: "system", origin: "original", text: "Fixed system instructions. ".repeat(50) },
+    { id: "user", role: "user", origin: "original", text: "Never trim this requirement." },
+  ];
+  expect(() => renderContinuation(sources, conversationPages(sources, 4000), [], "Map entry. ".repeat(100), undefined,
+    { tokens: 300, count: (text) => tokens.count(text) })).toThrow("Checkpoint refused");
+});
 
 it("pages the entire source, including Unicode and the final instruction, without losing characters", () => {
   const source: ConversationSource = { id: "user-1", role: "user", origin: "original", text: `${"🙂long instruction ".repeat(1000)}NEVER DROP THE FINAL INSTRUCTION` };
